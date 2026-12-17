@@ -25,7 +25,7 @@ private:
     Typesetter &typesetter_;
     Layout &layout_;
     double cursor_ = 0;
-    const Layout *previous_ = nullptr;
+    const Layout *_Nullable previous_ = nullptr;
     std::vector<bool> dirty_;
     // Index of each paragraph's first line in `previous_`, and the count.
     std::vector<std::pair<size_t, size_t>> previousLines_;

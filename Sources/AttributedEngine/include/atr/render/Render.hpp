@@ -23,7 +23,7 @@ struct RenderResources {
 // Draws the part of `layout` that intersects `clip`. The context must use
 // layout coordinates: top-left origin, y growing downward, in points.
 void render(
-    CGContextRef context,
+    CGContextRef _Nonnull context,
     const Layout &layout,
     const Document &document,
     const ResolvedDocument &resolved,

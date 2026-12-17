@@ -46,12 +46,12 @@ private:
     AttachmentMetrics measure(uint32_t attachment, uint32_t styleIndex, std::optional<uint32_t> neighborStyle) const;
 
     void assignFallbackFonts(
-        CFMutableAttributedStringRef string,
-        CFStringRef characters,
+        CFMutableAttributedStringRef _Nonnull string,
+        CFStringRef _Nonnull characters,
         const std::u16string &text,
         const Run &run
     );
-    void addAttachment(CFMutableDictionaryRef attributes, uint32_t attachment);
+    void addAttachment(CFMutableDictionaryRef _Nonnull attributes, uint32_t attachment);
 };
 
 } // namespace atr::layout

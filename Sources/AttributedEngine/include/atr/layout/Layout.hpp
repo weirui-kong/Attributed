@@ -38,11 +38,11 @@ public:
     // The fallback CoreText picks for the start of `range`, as the shared
     // instance for `font`, the index of `base` in its font table.
     // `baseDescriptor` is what `base` was made from (see varyFont).
-    CTFontRef fallback(
+    CTFontRef _Nonnull fallback(
         int32_t font,
-        CTFontRef base,
-        CTFontDescriptorRef baseDescriptor,
-        CFStringRef string,
+        CTFontRef _Nonnull base,
+        CTFontDescriptorRef _Nullable baseDescriptor,
+        CFStringRef _Nonnull string,
         CFRange range,
         bool matchesWidth = true
     );
@@ -78,19 +78,20 @@ struct FontTable {
     std::shared_ptr<FallbackFontCache> defaultFontFallbacks;
     std::vector<std::shared_ptr<FallbackFontCache>> fontFallbacks;
 
-    CTFontRef font(int32_t index) const {
+    // Every index a resolved document uses has a font.
+    CTFontRef _Nonnull font(int32_t index) const {
         return index == kDefaultFont ? defaultFont.get() : fonts[index].get();
     }
 
     // The cache for font `index`'s fallbacks and the key to use in it.
-    std::pair<FallbackFontCache *, int32_t> fallbacksFor(int32_t index) const {
+    std::pair<FallbackFontCache *_Nonnull, int32_t> fallbacksFor(int32_t index) const {
         const auto &own = index == kDefaultFont
             ? defaultFontFallbacks
             : (static_cast<size_t>(index) < fontFallbacks.size() ? fontFallbacks[index] : nullptr);
         return own ? std::make_pair(own.get(), 0) : std::make_pair(fallbacks.get(), index);
     }
 
-    CTFontDescriptorRef base(int32_t index) const {
+    CTFontDescriptorRef _Nullable base(int32_t index) const {
         if (index == kDefaultFont) {
             return defaultBase.get();
         }
@@ -246,7 +247,7 @@ std::shared_ptr<const Layout> computeLayout(
     const ResolvedDocument &resolved,
     const FontTable &fonts,
     const Container &container,
-    const Layout *previous = nullptr
+    const Layout *_Nullable previous = nullptr
 );
 
 } // namespace atr

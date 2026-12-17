@@ -38,7 +38,7 @@ using Variations = std::vector<std::pair<uint32_t, double>>;
 
 // `base` at `size` with `variations` set on top of the variations it already
 // has. CoreText clamps values to each axis and ignores axes the font lacks.
-CFRef<CTFontRef> createFont(CTFontDescriptorRef base, double size, const Variations &variations);
+CFRef<CTFontRef> createFont(CTFontDescriptorRef _Nonnull base, double size, const Variations &variations);
 
 // `font` at `size` with `variations` set on top of the values it already
 // has. CoreText ignores an axis set to its default on a descriptor that
@@ -46,14 +46,14 @@ CFRef<CTFontRef> createFont(CTFontDescriptorRef base, double size, const Variati
 // the variation-free descriptor it was made from. Without one it starts from
 // the font's own descriptor, where an axis cannot go back to its default.
 CFRef<CTFontRef> varyFont(
-    CTFontRef font,
-    CTFontDescriptorRef base,
+    CTFontRef _Nonnull font,
+    CTFontDescriptorRef _Nullable base,
     double size,
     const Variations &variations
 );
 
 // The value the font sets for `tag`, if any; absent means the axis default.
-std::optional<double> variationValue(CTFontRef font, uint32_t tag);
+std::optional<double> variationValue(CTFontRef _Nonnull font, uint32_t tag);
 
 struct AxisRange {
     double minimum = 0;
@@ -61,30 +61,30 @@ struct AxisRange {
     double maximum = 0;
 };
 
-std::optional<AxisRange> axisRange(CTFontRef font, uint32_t tag);
+std::optional<AxisRange> axisRange(CTFontRef _Nonnull font, uint32_t tag);
 
 // `fallback` adjusted to follow `base`'s weight and, when `matchesWidth`,
 // its width. `baseDescriptor` is what `base` was made from (see varyFont).
 // Returns `fallback` itself when nothing applies.
 CFRef<CTFontRef> followVariations(
-    CTFontRef base,
-    CTFontDescriptorRef baseDescriptor,
-    CTFontRef fallback,
+    CTFontRef _Nonnull base,
+    CTFontDescriptorRef _Nullable baseDescriptor,
+    CTFontRef _Nonnull fallback,
     bool matchesWidth
 );
 
 // Whether two fonts are faces of one family, so values between them can be
 // drawn.
-bool canInterpolateFonts(CTFontRef a, CTFontRef b);
+bool canInterpolateFonts(CTFontRef _Nonnull a, CTFontRef _Nonnull b);
 
 // `b`'s face with the size and every axis value between `a`'s and `b`'s at
 // `t`, quantized. An axis one font does not set takes its default. `t` may
 // leave 0...1, as a spring overshoots. `bDescriptor` is what `b` was made from
 // (see varyFont).
 CFRef<CTFontRef> interpolateFont(
-    CTFontRef a,
-    CTFontRef b,
-    CTFontDescriptorRef bDescriptor,
+    CTFontRef _Nonnull a,
+    CTFontRef _Nonnull b,
+    CTFontDescriptorRef _Nullable bDescriptor,
     double t
 );
 

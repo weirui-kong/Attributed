@@ -184,7 +184,7 @@ enum class BuildStatus : uint8_t {
     AlreadyFinished,
 };
 
-const char *describe(BuildStatus status);
+const char *_Nonnull describe(BuildStatus status);
 
 // Enforces the document invariants: scopes nest strictly, paragraphs never
 // nest, text and attachments only appear inside a paragraph, and a span
@@ -198,7 +198,7 @@ public:
     BuildStatus endParagraph();
     BuildStatus pushSpan(const TextStyle &textStyle, uint32_t interaction);
     BuildStatus popSpan();
-    BuildStatus appendText(const char16_t *characters, size_t length);
+    BuildStatus appendText(const char16_t *_Nonnull characters, size_t length);
     BuildStatus appendAttachment(const AttachmentDescriptor &descriptor, uint32_t &outID);
     int32_t registerGradient(const Gradient &gradient);
     uint32_t registerInteraction(const Gesture &gesture);

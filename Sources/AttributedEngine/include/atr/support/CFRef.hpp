@@ -9,19 +9,20 @@
 
 namespace atr {
 
-// Owning reference to a Core Foundation object.
+// Owning reference to a Core Foundation object, or to none: Create and Copy
+// functions can return null, and a default reference holds nothing.
 template <typename T> class CFRef {
 public:
     CFRef() = default;
 
     // Adopts a +1 reference, as returned by Create and Copy functions.
-    static CFRef adopt(T ref) {
+    static CFRef adopt(T _Nullable ref) {
         CFRef result;
         result.ref_ = ref;
         return result;
     }
 
-    static CFRef retain(T ref) {
+    static CFRef retain(T _Nullable ref) {
         if (ref) {
             CFRetain(ref);
         }
@@ -48,11 +49,11 @@ public:
         }
     }
 
-    T get() const { return ref_; }
+    T _Nullable get() const { return ref_; }
     explicit operator bool() const { return ref_ != nullptr; }
 
 private:
-    T ref_ = nullptr;
+    T _Nullable ref_ = nullptr;
 };
 
 } // namespace atr

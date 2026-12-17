@@ -9,10 +9,10 @@ namespace atr::layout {
 
 // Private attributes carried through CoreText so every CTRun, including
 // truncation token runs, maps back to its resolved style and attachment.
-inline const CFStringRef kStyleAttribute = CFSTR("ATRStyle");
-inline const CFStringRef kAttachmentAttribute = CFSTR("ATRAttachment");
+inline const CFStringRef _Nonnull kStyleAttribute = CFSTR("ATRStyle");
+inline const CFStringRef _Nonnull kAttachmentAttribute = CFSTR("ATRAttachment");
 // Marks the runs of a truncation token, which map to no document text.
-inline const CFStringRef kTruncationTokenAttribute = CFSTR("ATRTruncationToken");
+inline const CFStringRef _Nonnull kTruncationTokenAttribute = CFSTR("ATRTruncationToken");
 
 // Wrapping is disabled by laying out against a width no line reaches.
 constexpr double kUnboundedWidth = 1e9;
@@ -50,7 +50,7 @@ inline CFRef<CFNumberRef> makeNumber(double value) {
     return CFRef<CFNumberRef>::adopt(CFNumberCreate(nullptr, kCFNumberDoubleType, &value));
 }
 
-inline std::optional<int32_t> intAttribute(CFDictionaryRef attributes, CFStringRef key) {
+inline std::optional<int32_t> intAttribute(CFDictionaryRef _Nonnull attributes, CFStringRef _Nonnull key) {
     auto number = static_cast<CFNumberRef>(CFDictionaryGetValue(attributes, key));
 
     if (!number) {
