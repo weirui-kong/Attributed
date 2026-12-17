@@ -74,3 +74,17 @@
 - (nonnull NSString *)dump;
 
 @end
+
+// Styles between two documents with the same text, as in
+// +[ATRTextLayout layoutInterpolatingFrom:to:progress:].
+@interface ATRDocument (Interpolation)
+
+// `to`'s content with styles between `from`'s and `to`'s at `progress`, with
+// fonts realized for `environment`; it lays out the same in any other
+// environment. Nil when the two cannot be interpolated.
++ (nullable ATRDocument *)documentInterpolatingFrom:(nonnull ATRDocument *)from
+                                                 to:(nonnull ATRDocument *)to
+                                           progress:(double)progress
+                                        environment:(ATRTextEnvironment)environment;
+
+@end

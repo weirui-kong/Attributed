@@ -54,34 +54,13 @@ UIColor *blendedColor(UIColor *from, UIColor *to, CGFloat t) {
 }
 #endif
 
-} // namespace
-
-@implementation ATRTextLayout (Interpolation)
-
-+ (BOOL)canInterpolateFromDocument:(ATRDocument *)from
-                        toDocument:(ATRDocument *)to
-                       environment:(ATRTextEnvironment)environment {
-    auto interpolation = atr::interpolateStyles(from.resolvedDocument, to.resolvedDocument, 0, 0);
-
-    if (!interpolation) {
-        return NO;
-    }
-
-    auto fromFonts = [from fontTableForEnvironment:environment];
-    auto toFonts = [to fontTableForEnvironment:environment];
-
-    for (const auto &[first, second] : interpolation->fonts) {
-        if (!atr::canInterpolateFonts(fromFonts->font(first), toFonts->font(second))) {
-            return NO;
-        }
-    }
-
-    return YES;
-}
-
-+ (ATRTextLayout *)layoutInterpolatingFrom:(ATRTextLayout *)from to:(ATRTextLayout *)to progress:(double)progress {
-    ATRDocument *source = from.document;
-    ATRDocument *target = to.document;
+ATRDocument *interpolatedDocument(
+    ATRDocument *source,
+    ATRTextEnvironment sourceEnvironment,
+    ATRDocument *target,
+    ATRTextEnvironment targetEnvironment,
+    double progress
+) {
     auto colorBase = static_cast<int32_t>(target.colorCount);
     auto interpolation = atr::interpolateStyles(source.resolvedDocument, target.resolvedDocument, progress, colorBase);
 
@@ -89,8 +68,8 @@ UIColor *blendedColor(UIColor *from, UIColor *to, CGFloat t) {
         return nil;
     }
 
-    auto fromFonts = [source fontTableForEnvironment:from.environment];
-    auto toFonts = [target fontTableForEnvironment:to.environment];
+    auto fromFonts = [source fontTableForEnvironment:sourceEnvironment];
+    auto toFonts = [target fontTableForEnvironment:targetEnvironment];
     auto fonts = std::make_shared<atr::FontTable>();
     fonts->defaultFont = toFonts->defaultFont;
     fonts->defaultBase = toFonts->defaultBase;
@@ -117,17 +96,57 @@ UIColor *blendedColor(UIColor *from, UIColor *to, CGFloat t) {
         [colors addObject:blendedColor(source.colors[first], target.colors[second], t)];
     }
 
-    ATRDocument *document = [[ATRDocument alloc] initWithDocument:target.sharedEngineDocument
-                                                         resolved:std::move(interpolation->resolved)
-                                                        fontTable:fonts
-                                                        fontSpecs:target.fontSpecs
-                                                           colors:colors
-                                                  defaultFontSpec:target.defaultFontSpec];
+    return [[ATRDocument alloc] initWithDocument:target.sharedEngineDocument
+                                        resolved:std::move(interpolation->resolved)
+                                       fontTable:fonts
+                                       fontSpecs:target.fontSpecs
+                                          colors:colors
+                                 defaultFontSpec:target.defaultFontSpec];
+}
+
+} // namespace
+
+@implementation ATRTextLayout (Interpolation)
+
++ (BOOL)canInterpolateFromDocument:(ATRDocument *)from
+                        toDocument:(ATRDocument *)to
+                       environment:(ATRTextEnvironment)environment {
+    auto interpolation = atr::interpolateStyles(from.resolvedDocument, to.resolvedDocument, 0, 0);
+
+    if (!interpolation) {
+        return NO;
+    }
+
+    auto fromFonts = [from fontTableForEnvironment:environment];
+    auto toFonts = [to fontTableForEnvironment:environment];
+
+    for (const auto &[first, second] : interpolation->fonts) {
+        if (!atr::canInterpolateFonts(fromFonts->font(first), toFonts->font(second))) {
+            return NO;
+        }
+    }
+
+    return YES;
+}
+
++ (ATRTextLayout *)layoutInterpolatingFrom:(ATRTextLayout *)from to:(ATRTextLayout *)to progress:(double)progress {
+    ATRDocument *document = interpolatedDocument(from.document, from.environment, to.document, to.environment, progress);
     return [document layoutWithContainer:to.container
                              environment:to.environment
                          truncationToken:to.truncationToken
                   attachmentContentSizes:to.attachmentContentSizes
                           previousLayout:nil];
+}
+
+@end
+
+@implementation ATRDocument (Interpolation)
+
++ (ATRDocument *)documentInterpolatingFrom:(ATRDocument *)from
+                                        to:(ATRDocument *)to
+                                  progress:(double)progress
+                               environment:(ATRTextEnvironment)environment {
+    return interpolatedDocument(from, environment, to, environment, progress);
 }
 
 @end

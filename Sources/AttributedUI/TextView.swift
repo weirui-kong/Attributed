@@ -60,6 +60,8 @@ final class TextView: PlatformView {
     private var baselinesInUse = false
     #endif
     private var lowered: IR.LoweredText?
+    // The pair shown by `setText(_:progress:)`, until text is set otherwise.
+    private var shownInterpolation: TextInterpolation?
     // Identifies the current text so deferred image loads for replaced text
     // are dropped.
     private var textGeneration = 0
@@ -173,6 +175,60 @@ final class TextView: PlatformView {
         text = prepared.text
         isSettingPreparedText = false
         display(prepared.lowered, layout: prepared.layout, transition: transition, completion: completion)
+    }
+
+    // Shows the text with styles between the interpolation's two texts at
+    // `progress`, set by the caller, for example from a scroll position. The
+    // progress must be finite and may leave 0...1, as a spring does.
+    // Cheap enough for every frame: no timer runs, and each call only builds
+    // the styles at `progress` and lays the text out. At 0 and 1 each text is
+    // shown as itself. The size, intrinsic size, and baselines follow the text
+    // shown, and its fonts follow the view's environment, also when that
+    // changes. When the two cannot be interpolated, the end nearer to
+    // `progress` is shown and the result is false. `text` is `from` while it
+    // is shown as itself at 0, `to` otherwise, and interactions are that
+    // text's. Setting text in any other way ends this; a running transition
+    // is interrupted.
+    @discardableResult
+    public func setText(_ interpolation: TextInterpolation, progress: Double) -> Bool {
+        precondition(progress.isFinite, "An interpolation progress must be finite.")
+        let from = interpolation.fromLowered
+        let to = interpolation.toLowered
+        let isSamePair = shownInterpolation.map {
+            $0.fromLowered.document.engine === from.document.engine && $0.toLowered.document.engine === to.document.engine
+        } ?? false
+        let interpolated = display.setDocumentInterpolatingFrom(
+            from.document.engine,
+            to: to.document.engine,
+            progress: progress
+        )
+        let showsFrom = display.document === from.document.engine
+        let shown = showsFrom ? from : to
+        let changesEnd = lowered?.document.engine !== shown.document.engine
+
+        isSettingPreparedText = true
+        text = showsFrom ? interpolation.from : interpolation.to
+        isSettingPreparedText = false
+        shownInterpolation = interpolation
+        lowered = shown
+
+        #if canImport(UIKit)
+        setNeedsUpdateConstraints()
+        setNeedsLayout()
+        #endif
+
+        // Interpolated documents keep the ends' attachments, so their images
+        // are set once per pair; ends that cannot be interpolated may differ.
+        if !isSamePair || (changesEnd && !interpolated) {
+            textGeneration += 1
+            showAttachments(of: shown)
+        }
+
+        if !isSamePair || changesEnd {
+            setAccessibilityText(of: shown)
+        }
+
+        return interpolated
     }
 
     @available(*, unavailable)
@@ -332,6 +388,7 @@ final class TextView: PlatformView {
         completion: ((TextTransitionOutcome) -> Void)? = nil
     ) {
         self.lowered = lowered
+        shownInterpolation = nil
         textGeneration += 1
 
         if let transition {
@@ -351,15 +408,25 @@ final class TextView: PlatformView {
         // The baselines follow the new layout at the next constraint pass.
         setNeedsUpdateConstraints()
         setNeedsLayout()
+        #endif
+        setAccessibilityText(of: lowered)
+
+        if let lowered {
+            showAttachments(of: lowered)
+        }
+    }
+
+    private func setAccessibilityText(of lowered: IR.LoweredText?) {
+        #if canImport(UIKit)
         accessibilityLabel = lowered?.document.engine.plainText
         #elseif canImport(AppKit)
         setAccessibilityLabel(lowered?.document.engine.plainText)
         #endif
+    }
 
-        guard let lowered else {
-            return
-        }
-
+    // Sets the images of the text's attachments, loading deferred ones after
+    // the text is first drawn.
+    private func showAttachments(of lowered: IR.LoweredText) {
         var deferred: [(AttachmentID, @MainActor () -> PlatformImage)] = []
 
         for index in lowered.imageSources.indices {

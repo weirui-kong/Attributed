@@ -176,6 +176,10 @@ let title = ATRAttributedText {
 // Animates weight, width, size, tracking, and colors between two styles of the same text.
 textView.setText(title.fontWeight(.regular), transition: .interpolate())
 
+// The same styles at a progress you set, for example from a scroll position.
+let styles = ATRTextInterpolation(from: title, to: title.fontWeight(.regular))
+textView.setText(styles, progress: 0.4)
+
 // One line that narrows, then tightens, then scrolls as a marquee.
 let label = ATRFittingTextView()
 label.text = title
@@ -202,7 +206,7 @@ layout.size; layout.lineCount; layout.isTruncated
 
 - **Showcase**: every feature, mixed styles, and multilingual text.
 - **Transitions**: the numeric text transition above SwiftUI's own, for comparison.
-- **Typography**: font axes, Dynamic Type, fitting and the marquee, style animation, and baselines.
+- **Typography**: font axes, Dynamic Type, fitting and the marquee, style animation, styles driven by scrolling, and baselines.
 - **Performance**: up to 1M characters in one text view, timed stage by stage.
 - **Stress**: random view lifecycles and background layout, checked for hangs.
 

@@ -34,6 +34,15 @@
              layout:(nullable ATRTextLayout *)layout
          transition:(id<ATRTextTransitionEffect> _Nonnull (^_Nonnull)(id<ATRTextTransitionEffect> _Nullable running))resolve
          completion:(nullable void (^)(ATRTextTransitionOutcome outcome))completion;
+// Shows `to`'s content with styles between `from`'s and `to`'s at
+// `progress`, set by the caller, for example from a scroll position, and
+// cheap enough to call on every frame. At 0 and 1 the ends are shown as
+// themselves. The fonts follow the view's environment. Returns NO when the
+// two cannot be interpolated; the end nearer to `progress` is shown then.
+// Setting a document in any other way ends it, as it ends a transition.
+- (BOOL)setDocumentInterpolatingFrom:(nonnull ATRDocument *)from
+                                  to:(nonnull ATRDocument *)to
+                            progress:(double)progress;
 // The effect showing the content in place of the view's own drawing.
 @property (nonatomic, readonly, nullable) id<ATRTextTransitionEffect> transitionEffect;
 // Zero means unlimited.

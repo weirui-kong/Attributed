@@ -4,10 +4,26 @@
 import Attributed
 import UIKit
 
-// Continuous font axes, Dynamic Type, fitting a width, style animation, and
-// baselines, each in its own card.
-final class TypographyViewController: UIViewController {
+// Continuous font axes, Dynamic Type, fitting a width, style animation,
+// styles driven by scrolling, and baselines, each in its own card.
+final class TypographyViewController: UIViewController, UIScrollViewDelegate {
     private let stackView = UIStackView()
+
+    // Scrolling card: the readout is placed by hand on a fixed baseline.
+    private let readout = ATRTextView()
+    private let readoutUnit = UILabel()
+    private let readoutHost = UIView()
+    private let readoutStrip = RulerStrip()
+    private let readoutTicks = CAReplicatorLayer()
+    private let readoutStyles = ATRTextInterpolation(
+        from: ATRAttributedText { ATRParagraph { "1,280 × 720" } }
+            .font(.system(size: 15, design: .monospaced))
+            .foregroundColor(.secondaryLabel),
+        to: ATRAttributedText { ATRParagraph { "1,280 × 720" } }
+            .font(.system(size: 30, weight: .semibold, design: .monospaced))
+            .foregroundColor(.label)
+    )
+    private let readoutBaseline: CGFloat = 38
 
     // Axes card.
     private let axesText = ATRTextView()
@@ -68,6 +84,7 @@ final class TypographyViewController: UIViewController {
         stackView.addArrangedSubview(makeDynamicTypeCard())
         stackView.addArrangedSubview(makeFittingCard())
         stackView.addArrangedSubview(makeAnimationCard())
+        stackView.addArrangedSubview(makeScrollCard())
         stackView.addArrangedSubview(makeBaselineCard())
     }
 
@@ -305,6 +322,73 @@ final class TypographyViewController: UIViewController {
         narrowText.setText(narrowContent(), transition: .interpolate(.easeInOut(duration: 0.4)))
     }
 
+    // MARK: - Scrolling
+
+    private func makeScrollCard() -> UIView {
+        let card = makeCard(
+            title: "Driven by scrolling",
+            note: "TextView.setText(_:progress:): size, weight, and color follow the strip's scroll position, on a fixed baseline."
+        )
+        readoutHost.heightAnchor.constraint(equalToConstant: 48).isActive = true
+        readoutHost.addSubview(readout)
+        readoutUnit.text = "px"
+        readoutUnit.font = .systemFont(ofSize: 13)
+        readoutUnit.textColor = .secondaryLabel
+        readoutHost.addSubview(readoutUnit)
+        card.addArrangedSubview(readoutHost)
+
+        let tick = CALayer()
+        tick.backgroundColor = UIColor.tertiaryLabel.cgColor
+        tick.frame = CGRect(x: 0, y: 10, width: 1, height: 16)
+        readoutTicks.addSublayer(tick)
+        readoutTicks.instanceCount = 200
+        readoutTicks.instanceTransform = CATransform3DMakeTranslation(12, 0, 0)
+        readoutStrip.layer.addSublayer(readoutTicks)
+        readoutStrip.showsHorizontalScrollIndicator = false
+        readoutStrip.delegate = self
+        // Scrolling across three times its width moves the progress from 0 to 1.
+        readoutStrip.onWidthChange = { [weak self] width in
+            guard let self else {
+                return
+            }
+
+            readoutStrip.contentSize = CGSize(width: width * 3, height: readoutStrip.bounds.height)
+            readoutTicks.frame = CGRect(origin: .zero, size: readoutStrip.contentSize)
+            updateReadout()
+        }
+        readoutStrip.heightAnchor.constraint(equalToConstant: 36).isActive = true
+        card.addArrangedSubview(readoutStrip)
+        return card
+    }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        if scrollView === readoutStrip {
+            updateReadout()
+        }
+    }
+
+    private func updateReadout() {
+        let range = readoutStrip.contentSize.width - readoutStrip.bounds.width
+        let progress = range > 0 ? min(max(readoutStrip.contentOffset.x / range, 0), 1) : 0
+        readout.setText(readoutStyles, progress: Double(progress))
+
+        // Fractional frames: the layout's own size, not the rounded one.
+        readout.frame = CGRect(x: 0, y: 0, width: 1000, height: 100)
+        readout.layoutIfNeeded()
+        guard let layout = readout.textLayout, let baseline = layout.firstBaseline else {
+            return
+        }
+
+        readout.frame = CGRect(x: 0, y: readoutBaseline - baseline, width: layout.size.width, height: layout.size.height)
+        let unitSize = readoutUnit.intrinsicContentSize
+        readoutUnit.frame = CGRect(
+            x: readout.frame.maxX + 6,
+            y: readoutBaseline - readoutUnit.font.ascender,
+            width: unitSize.width,
+            height: unitSize.height
+        )
+    }
+
     // MARK: - Baselines
 
     private func makeBaselineCard() -> UIView {
@@ -370,5 +454,20 @@ final class TypographyViewController: UIViewController {
         row.axis = .horizontal
         row.spacing = 8
         return row
+    }
+}
+
+// Reports its width once it is known, and again when it changes.
+private final class RulerStrip: UIScrollView {
+    var onWidthChange: ((CGFloat) -> Void)?
+    private var reportedWidth: CGFloat = 0
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+
+        if bounds.width != reportedWidth {
+            reportedWidth = bounds.width
+            onWidthChange?(bounds.width)
+        }
     }
 }

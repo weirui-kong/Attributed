@@ -49,8 +49,8 @@ Attributed (facade)
 
 | Test target | Covers |
 | --- | --- |
-| `AttributedCoreTests` | Lowering snapshots, Swift layout API, fonts and Dynamic Type, `TextFitting` |
-| `AttributedUITests` | `TextView` delegate events, AsyncImage loading, prepared text from a background queue, environment and baselines |
+| `AttributedCoreTests` | Lowering snapshots, Swift layout API, fonts and Dynamic Type, `TextFitting`, styles at a progress |
+| `AttributedUITests` | `TextView` delegate events, AsyncImage loading, prepared text from a background queue, environment and baselines, styles at a progress |
 | `AttributedEngineTests` | Builder validation, dump, resolution, layout, shared fallback fonts, incremental relayout, rendering pixels, glyph atoms, font variations, style interpolation, the realized font cache (with the facade's internal headers on its search path) |
 | `AttributedViewObjCTests` | Hit views, gestures, viewport hit view reuse, tiling, scroll observation, prepared layouts, async rendering, text transitions (numeric and interpolating) |
 | `AttributedComponentsTests` | `FittingTextView` fitting, marquee, Reduce Motion, baselines |

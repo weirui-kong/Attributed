@@ -80,6 +80,14 @@ CGSize ceilSize(CGSize size) {
     // Bumped when the running transition gets new text or ends, so a finish
     // waiting for bitmaps can tell whether it still applies.
     uint64_t _transitionGeneration;
+    // The two ends shown at `_interpolationProgress`, until another document
+    // is set. The shown document is made for the progress and environment.
+    ATRDocument *_interpolationFrom;
+    ATRDocument *_interpolationTo;
+    double _interpolationProgress;
+    // Whether the ends share their attachments, so images and their sizes
+    // carry over from one progress to the next.
+    BOOL _interpolationKeepsAttachments;
 }
 
 #pragma mark - Lifecycle
@@ -140,7 +148,63 @@ CGSize ceilSize(CGSize size) {
     [self replaceDocument:document layout:layout];
 }
 
+- (BOOL)setDocumentInterpolatingFrom:(ATRDocument *)from to:(ATRDocument *)to progress:(double)progress {
+    if (!_transitionPending) {
+        [self endTransition:ATRTextTransitionOutcomeInterrupted];
+    }
+
+    BOOL samePair = from == _interpolationFrom && to == _interpolationTo;
+
+    if (!samePair) {
+        _interpolationFrom = from;
+        _interpolationTo = to;
+        // Attachments stay in the same places whenever styles can be
+        // interpolated at all.
+        _interpolationKeepsAttachments = [ATRTextLayout canInterpolateFromDocument:from
+                                                                        toDocument:to
+                                                                       environment:_textEnvironment];
+    }
+
+    _interpolationProgress = progress;
+    return [self showInterpolationKeepingAttachments:samePair && _interpolationKeepsAttachments];
+}
+
+- (BOOL)showInterpolationKeepingAttachments:(BOOL)keepsAttachments {
+    double progress = _interpolationProgress;
+    ATRDocument *document = nil;
+
+    // The ends are shown as themselves, so they match their own layouts
+    // exactly.
+    if (progress == 0) {
+        document = _interpolationFrom;
+    } else if (progress == 1) {
+        document = _interpolationTo;
+    } else {
+        document = [ATRDocument documentInterpolatingFrom:_interpolationFrom
+                                                       to:_interpolationTo
+                                                 progress:progress
+                                              environment:_textEnvironment];
+    }
+
+    BOOL interpolated = document != nil;
+
+    if (!document) {
+        document = progress < 0.5 ? _interpolationFrom : _interpolationTo;
+    }
+
+    [self replaceDocument:document layout:nil keepingAttachments:keepsAttachments];
+    return interpolated;
+}
+
 - (void)replaceDocument:(ATRDocument *)document layout:(ATRTextLayout *)layout {
+    _interpolationFrom = nil;
+    _interpolationTo = nil;
+    [self replaceDocument:document layout:layout keepingAttachments:NO];
+}
+
+- (void)replaceDocument:(ATRDocument *)document
+                 layout:(ATRTextLayout *)layout
+     keepingAttachments:(BOOL)keepsAttachments {
     ATRTextLayout *prepared = layout.document == document ? layout : nil;
 
     if (_document == document) {
@@ -153,9 +217,13 @@ CGSize ceilSize(CGSize size) {
     }
 
     _document = document;
-    [_hitViews removeAll];
-    [_images removeAllObjects];
-    [_contentSizes removeAllObjects];
+
+    if (!keepsAttachments) {
+        [_hitViews removeAll];
+        [_images removeAllObjects];
+        [_contentSizes removeAllObjects];
+    }
+
     [self invalidateLayout];
     _preparedLayout = prepared;
 }
@@ -682,7 +750,13 @@ CGSize ceilSize(CGSize size) {
     // realized again and the text is laid out again.
     if (!ATRTextEnvironmentEqual(environment, _textEnvironment)) {
         _textEnvironment = environment;
-        [self invalidateLayout];
+
+        // An interpolated document holds fonts for one environment.
+        if (_interpolationFrom) {
+            [self showInterpolationKeepingAttachments:_interpolationKeepsAttachments];
+        } else {
+            [self invalidateLayout];
+        }
     }
 
     if ([self.traitCollection hasDifferentColorAppearanceComparedToTraitCollection:previousTraitCollection]) {

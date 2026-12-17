@@ -1,8 +1,8 @@
 # Typography: Font Axes, Dynamic Type, Fitting, and Style Animation
 
-Status: implemented: font specs and axes, fallback fonts, tracking, the environment (Dynamic Type and Bold Text), baselines, `TextFitting`, `TextTransition.interpolate`, and `FittingTextView`. The Demo's Typography page shows each. Decisions 51–64 in [decisions.md](decisions.md).
+Status: implemented: font specs and axes, fallback fonts, tracking, the environment (Dynamic Type and Bold Text), baselines, `TextFitting`, `TextTransition.interpolate`, styles at a caller's progress, and `FittingTextView`. The Demo's Typography page shows each. Decisions 51–65 in [decisions.md](decisions.md).
 
-Code: engine [`FontVariations.hpp`](../../Sources/AttributedEngine/include/atr/font/FontVariations.hpp) (quantization, `createFont`, `followVariations`), refinements in [`Resolve.cpp`](../../Sources/AttributedEngine/resolve/Resolve.cpp); facade [`ATRFont.h`](../../Sources/AttributedEngineObjC/include/ATRFont.h) and `ATRFont.mm` (specs, realization), font tables per environment in `ATRDocument`; Swift [`Font.swift`](../../Sources/AttributedCore/DSL/Font.swift), [`TextEnvironment.swift`](../../Sources/AttributedCore/Layout/TextEnvironment.swift), [`TextFitting.swift`](../../Sources/AttributedCore/Layout/TextFitting.swift); `TextView` baselines and environment. Style animation: engine [`Interpolate.hpp`](../../Sources/AttributedEngine/include/atr/resolve/Interpolate.hpp), facade `ATRTextLayout (Interpolation)`, host effect `ATRInterpolatingTextTransition` in AttributedViewObjC, Swift `TextTransition.interpolate` and `TextAnimation`. Components: [`FittingTextView.swift`](../../Sources/AttributedComponents/FittingTextView.swift). Tests: `FontVariationTests.mm`, `InterpolationTests.mm`, `FontTests.swift`, `TextFittingTests.swift`, `TypographyViewTests.swift`, `InterpolatingTransitionTests.mm`, `FittingTextViewTests.swift`.
+Code: engine [`FontVariations.hpp`](../../Sources/AttributedEngine/include/atr/font/FontVariations.hpp) (quantization, `createFont`, `followVariations`), refinements in [`Resolve.cpp`](../../Sources/AttributedEngine/resolve/Resolve.cpp); facade [`ATRFont.h`](../../Sources/AttributedEngineObjC/include/ATRFont.h) and `ATRFont.mm` (specs, realization), font tables per environment in `ATRDocument`; Swift [`Font.swift`](../../Sources/AttributedCore/DSL/Font.swift), [`TextEnvironment.swift`](../../Sources/AttributedCore/Layout/TextEnvironment.swift), [`TextFitting.swift`](../../Sources/AttributedCore/Layout/TextFitting.swift); `TextView` baselines and environment. Style animation: engine [`Interpolate.hpp`](../../Sources/AttributedEngine/include/atr/resolve/Interpolate.hpp), facade `ATRTextLayout (Interpolation)`, host effect `ATRInterpolatingTextTransition` in AttributedViewObjC, Swift `TextTransition.interpolate` and `TextAnimation`; at a caller's progress, `ATRDocument (Interpolation)`, `-[ATRTextDisplayView setDocumentInterpolatingFrom:to:progress:]`, and Swift [`TextInterpolation.swift`](../../Sources/AttributedCore/Layout/TextInterpolation.swift) with `TextView.setText(_:progress:)`. Components: [`FittingTextView.swift`](../../Sources/AttributedComponents/FittingTextView.swift). Tests: `FontVariationTests.mm`, `InterpolationTests.mm`, `FontTests.swift`, `TextFittingTests.swift`, `TypographyViewTests.swift`, `InterpolatingTransitionTests.mm`, `TextInterpolationTests.swift`, `TextViewInterpolationTests.swift`, `FittingTextViewTests.swift`.
 
 The goal is that an app's custom text controls are built on `TextView` instead of working around `UILabel`: weight, width, and size can take any value; fonts follow Dynamic Type and Bold Text; a line can be measured and fitted to a width; and those values can be animated.
 
@@ -182,6 +182,31 @@ textView.setText(selected, transition: .interpolate(.spring(duration: 0.34)))
 - The ends match: at `t` 0 and 1 the fonts, fallbacks, and layout equal the two documents' own, so the first and last frames do not jump (`InterpolationTests.testFallbackTextMatchesTheEnds`).
 - Engine: `atr::interpolate(a, b, t)` cuts both resolved documents at the union of their run boundaries and builds one resolved document and font table for `t`. A spring can overshoot; axis values past the font's range are clamped by CoreText.
 - Host: each frame is laid out and drawn on the main thread, which is cheap for the short labels this is for. The view's size and intrinsic size are the new layout's from the first frame; drawing may extend past the bounds while it runs. A new `setText(_:transition: .interpolate)` while one runs starts from the current values. Interruption and completion follow the existing host rules ([text-transitions.md](text-transitions.md)).
+- Two fonts can be interpolated when they come from one font file: the same `kCTFontURLAttribute`, or, for fonts that report none (the monospaced and rounded system fonts before they are varied), the same `head` table. Family names change with the variations and do not tell.
+
+### At a progress the caller sets
+
+For styles that follow something other than time, such as a scroll position (decision 65):
+
+```swift
+let styles = Attributed.TextInterpolation(from: small, to: large)   // lowers both, once
+
+func scrollViewDidScroll(_ scrollView: UIScrollView) {
+    readout.setText(styles, progress: progress(of: scrollView))
+}
+
+// Any thread:
+Attributed.TextLayout.interpolating(from: smallLayout, to: largeLayout, progress: 0.4)
+styles.layout(in: .unbounded, environment: environment, progress: 0.4)
+```
+
+- `TextLayout.interpolating(from:to:progress:)` is `to`'s text in `to`'s container and environment; at 0 and 1 the two layouts themselves; nil when the two cannot be interpolated (the same rules as `.interpolate`).
+- The progress may leave 0...1, as a spring does, but must be finite: all three entry points stop on NaN or infinity as a programming error, like a text container's width (code review R1, Leo's pick).
+- `TextInterpolation` holds the two texts, lowered once; make one per pair and keep it. `canInterpolate(in:)` and `layout(in:environment:progress:)` work on any thread.
+- `TextView.setText(_:progress:)` runs no timer and has no completion. The display view keeps the two documents and shows one made for the progress and its environment, built again when Dynamic Type or Bold Text changes. The view then lays it out like any text, so its size, intrinsic size, `textLayout`, and baselines (one constraint pass, in a window) follow the progress. At 0 and 1 it shows each text's own document. Images and hit views carry over between progresses of one pair, since the attachments are in the same places.
+- When the two cannot be interpolated it shows the end nearer to the progress and returns false. `text` is `from` while that is shown as itself, otherwise `to`, and interactions are that text's. Any other `text` or `setText` ends it; a running transition is interrupted.
+- Cost: about 260 µs a frame in Release on macOS for a 14-character monospaced readout, including the styles, two layouts (the view's width and the unbounded one for its size), and drawing.
+- Checked frame by frame in screen recordings of the Demo's scrolling card: the size and color change monotonically with the scroll position, and the baselines of the readout and of a label placed on it do not move.
 
 ## Components: `FittingTextView`
 

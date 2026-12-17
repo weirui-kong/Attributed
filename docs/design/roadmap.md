@@ -102,6 +102,7 @@ Design: [typography.md](typography.md).
 - [x] Baselines on `TextLayout` and for Auto Layout on `TextView`.
 - [x] `TextFitting`.
 - [x] `TextTransition.interpolate`.
+- [x] Styles at a caller's progress: `TextLayout.interpolating`, `TextInterpolation`, `TextView.setText(_:progress:)`.
 - [x] `AttributedComponents` product with `FittingTextView` and its marquee.
 - [x] Demo Typography page.
 

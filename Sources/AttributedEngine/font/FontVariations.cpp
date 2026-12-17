@@ -271,6 +271,15 @@ bool canInterpolateFonts(CTFontRef a, CTFontRef b) {
         return CFEqual(first.get(), second.get());
     }
 
+    // The monospaced and rounded system fonts report no file until they are
+    // varied. Their header, with its checksum and dates, is the file's.
+    auto firstHeader = CFRef<CFDataRef>::adopt(CTFontCopyTable(a, kCTFontTableHead, kCTFontTableOptionNoOptions));
+    auto secondHeader = CFRef<CFDataRef>::adopt(CTFontCopyTable(b, kCTFontTableHead, kCTFontTableOptionNoOptions));
+
+    if (firstHeader && secondHeader) {
+        return CFEqual(firstHeader.get(), secondHeader.get());
+    }
+
     auto firstName = CFRef<CFStringRef>::adopt(CTFontCopyFamilyName(a));
     auto secondName = CFRef<CFStringRef>::adopt(CTFontCopyFamilyName(b));
     return firstName && secondName && CFEqual(firstName.get(), secondName.get());
