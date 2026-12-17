@@ -142,6 +142,22 @@ std::string describe(const TextStyle &style) {
         appendField(fields, "font=f" + std::to_string(*style.font));
     }
 
+    if (style.fontWeight) {
+        appendField(fields, "weight=" + formatNumber(*style.fontWeight));
+    }
+
+    if (style.fontWidth) {
+        appendField(fields, "width=" + formatNumber(*style.fontWidth));
+    }
+
+    if (style.fontSize) {
+        appendField(fields, "size=" + formatNumber(*style.fontSize));
+    }
+
+    if (style.tracking) {
+        appendField(fields, "tracking=" + formatNumber(*style.tracking));
+    }
+
     if (style.foreground) {
         appendField(fields, "fg=" + describe(*style.foreground));
     }

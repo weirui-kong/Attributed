@@ -1,6 +1,8 @@
 // Copyright 2026 Kong Weirui
 // SPDX-License-Identifier: MIT
 
+#import "ATRDocument.h"
+#import "ATRFont.h"
 #import "ATRGlyphSnapshot.h"
 #import "ATRTypes.h"
 
@@ -52,6 +54,14 @@ typedef NS_ENUM(uint8_t, ATRTextTransitionPrewarmResult) {
 // Removes everything the effect put on screen. The completion is not called.
 - (void)cancel;
 
+@optional
+// Whether the effect can take the view from `from` (nil without text) to
+// `to`, laid out in `environment`. Asked before every change; when NO, the
+// document is simply replaced and a running effect is interrupted.
+- (BOOL)acceptsDocument:(nullable ATRDocument *)to
+           fromDocument:(nullable ATRDocument *)from
+            environment:(ATRTextEnvironment)environment;
+
 @end
 
 typedef NS_ENUM(uint8_t, ATRNumericTextDirection) {
@@ -92,5 +102,35 @@ typedef NS_ENUM(uint8_t, ATRNumericTextAnchoring) {
                  count:(NSUInteger)toCount
                 prefix:(nonnull NSUInteger *)prefix
                 suffix:(nonnull NSUInteger *)suffix;
+
+@end
+
+typedef NS_ENUM(uint8_t, ATRTextAnimationCurve) {
+    ATRTextAnimationCurveLinear,
+    ATRTextAnimationCurveEaseInOut,
+    // A spring that settles in about `duration`; `bounce` 0 is critically
+    // damped, toward 1 bouncier, below 0 slower to settle.
+    ATRTextAnimationCurveSpring,
+};
+
+// Styles move from the text on screen to new text with the same characters:
+// weight, width, size, optical size and other axes, tracking, kern,
+// baseline offset, and colors. Every frame is laid out and drawn again on
+// the main thread, which suits short labels. Other style changes, such as a
+// gradient, take the new value at once. Text that differs, or fonts from
+// different families, are not accepted.
+@interface ATRInterpolatingTextTransition : NSObject <ATRTextTransitionEffect>
+
+@property (nonatomic) ATRTextAnimationCurve curve;
+// Seconds; positive.
+@property (nonatomic) NSTimeInterval duration;
+@property (nonatomic) double bounce;
+
+// The curve's progress `elapsed` seconds in, and whether it has settled.
++ (double)progressForCurve:(ATRTextAnimationCurve)curve
+                  duration:(NSTimeInterval)duration
+                    bounce:(double)bounce
+                   elapsed:(NSTimeInterval)elapsed
+                  finished:(nullable BOOL *)finished;
 
 @end

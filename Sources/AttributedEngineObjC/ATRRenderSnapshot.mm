@@ -34,6 +34,8 @@ atr::CFRef<CGColorRef> resolveColor(ATRPlatformColor *color, ATRPlatformAppearan
 
 @implementation ATRRenderSnapshot {
     atr::RenderResources _resources;
+    ATRPlatformAppearance *_appearance;
+    NSDictionary<NSNumber *, id> *_images;
 }
 
 - (instancetype)initWithLayout:(ATRTextLayout *)layout
@@ -44,6 +46,8 @@ atr::CFRef<CGColorRef> resolveColor(ATRPlatformColor *color, ATRPlatformAppearan
 
     if (self) {
         _layout = layout;
+        _appearance = appearance;
+        _images = [images copy];
         ATRDocument *document = layout.document;
 
         for (NSUInteger index = 0; index < document.colorCount; ++index) {
@@ -65,6 +69,13 @@ atr::CFRef<CGColorRef> resolveColor(ATRPlatformColor *color, ATRPlatformAppearan
     }
 
     return self;
+}
+
+- (ATRRenderSnapshot *)snapshotWithLayout:(ATRTextLayout *)layout {
+    return [[ATRRenderSnapshot alloc] initWithLayout:layout
+                                          appearance:_appearance
+                                              images:_images
+                         gradientsIncludeColorGlyphs:_resources.gradientsIncludeColorGlyphs];
 }
 
 - (void)drawInContext:(CGContextRef)context rect:(CGRect)rect {

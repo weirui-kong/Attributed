@@ -38,6 +38,9 @@ typedef struct ATRGlyphAtom {
 - (nonnull instancetype)init NS_UNAVAILABLE;
 + (nonnull instancetype)new NS_UNAVAILABLE;
 
+// What the bitmap was drawn from; nil for an empty snapshot.
+@property (nonatomic, readonly, nullable) ATRRenderSnapshot *renderSnapshot;
+
 // What the bitmap covers, in layout coordinates, on the pixel grid.
 @property (nonatomic, readonly) CGRect frame;
 @property (nonatomic, readonly) CGFloat scale;

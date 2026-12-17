@@ -19,6 +19,8 @@ struct Builder {
     private var interactions: [Attributed.Interaction] = []
     private var gestures: [Attributed.Gesture] = []
     private var imageSources: [Attributed.ImageSource?] = []
+    // The document's alignment for paragraphs that set none.
+    var defaultAlignment: Attributed.TextAlignment?
 
     init() {}
 
@@ -27,6 +29,12 @@ struct Builder {
         textStyle: TextStyle = TextStyle(),
         _ body: (inout Builder) -> Void
     ) {
+        var paragraphStyle = paragraphStyle
+
+        if paragraphStyle.alignment == nil {
+            paragraphStyle.alignment = defaultAlignment
+        }
+
         engine.beginParagraph(paragraphStyle.engineValue, textStyle: textStyle.engineValue)
         body(&self)
         engine.endParagraph()
@@ -97,6 +105,16 @@ struct Builder {
 
     public mutating func font(_ font: PlatformFont) -> FontRef {
         FontRef(index: engine.register(font))
+    }
+
+    public mutating func font(_ font: Attributed.Font) -> FontRef {
+        FontRef(index: engine.register(font.engineValue))
+    }
+
+    // Defaults for the whole document, inherited by every paragraph. May be
+    // set at any time before the document is finished.
+    public mutating func setDocumentTextStyle(_ textStyle: TextStyle) {
+        engine.setDocumentTextStyle(textStyle.engineValue)
     }
 
     public mutating func color(_ color: PlatformColor) -> ColorRef {
@@ -183,6 +201,26 @@ extension Attributed.IR.TextStyle {
         if let font {
             result.fields.insert(.font)
             result.font = font.index
+        }
+
+        if let fontWeight {
+            result.fields.insert(.fontWeight)
+            result.fontWeight = fontWeight.value
+        }
+
+        if let fontWidth {
+            result.fields.insert(.fontWidth)
+            result.fontWidth = fontWidth.value
+        }
+
+        if let fontSize {
+            result.fields.insert(.fontSize)
+            result.fontSize = fontSize
+        }
+
+        if let tracking {
+            result.fields.insert(.tracking)
+            result.tracking = tracking
         }
 
         if let foreground {
@@ -312,5 +350,54 @@ extension Attributed.Gesture {
         case let .longPress(minimumDuration):
             return ATRGesture(kind: .longPress, tapCount: 0, minimumPressDuration: minimumDuration)
         }
+    }
+}
+
+extension Attributed.Font {
+    var engineValue: ATRFontSpec {
+        var values = ATRFontSpecValues()
+        values.matchesFallbackWidth = ObjCBool(matchesFallbackWidthValue)
+        var platformFont: PlatformFont?
+
+        switch base {
+        case let .system(design):
+            values.design = ATRFontDesign(rawValue: design.rawValue)!
+        case let .custom(font):
+            platformFont = font
+        }
+
+        if let textStyle {
+            values.textStyle = ATRFontTextStyle(rawValue: textStyle.rawValue)!
+        }
+
+        if let size {
+            values.fields.insert(.size)
+            values.size = Double(size)
+        }
+
+        if let maximumPointSize {
+            values.fields.insert(.maximumPointSize)
+            values.maximumPointSize = Double(maximumPointSize)
+        }
+
+        if let weightValue {
+            values.fields.insert(.weight)
+            values.weight = weightValue.value
+        }
+
+        if let widthValue {
+            values.fields.insert(.width)
+            values.width = widthValue.value
+        }
+
+        if case let .fixed(value) = opticalSizeValue {
+            values.fields.insert(.opticalSize)
+            values.opticalSize = value
+        }
+
+        let axes = Dictionary(uniqueKeysWithValues: variations.map {
+            (NSNumber(value: $0.key.tag), NSNumber(value: $0.value))
+        })
+        return ATRFontSpec(values: values, font: platformFont, variations: axes)
     }
 }

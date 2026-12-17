@@ -25,6 +25,12 @@ final class HomeViewController: UITableViewController {
             makeViewController: { TransitionsViewController() }
         ),
         Demo(
+            title: "Typography",
+            subtitle: "Font axes, Dynamic Type, fitting, and style animation",
+            symbol: "textformat.size",
+            makeViewController: { TypographyViewController() }
+        ),
+        Demo(
             title: "Performance",
             subtitle: "Up to 1M characters in one text view, timed stage by stage",
             symbol: "speedometer",

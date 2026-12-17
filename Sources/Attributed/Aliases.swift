@@ -3,6 +3,7 @@
 
 @_exported import AttributedCore
 @_exported import AttributedUI
+@_exported import AttributedComponents
 
 public typealias ATRNode = AttributedCore.Attributed.AttributedNode
 public typealias ATRBlock = AttributedCore.Attributed.AttributedBlock
@@ -42,3 +43,13 @@ public typealias ATRNumericTextDirection = Attributed.NumericTextDirection
 public typealias ATRNumericTextAnchoring = Attributed.NumericTextAnchoring
 public typealias ATRTextTransitionOutcome = Attributed.TextTransitionOutcome
 public typealias ATRTextTransitionPrewarmResult = Attributed.TextTransitionPrewarmResult
+public typealias ATRFont = AttributedCore.Attributed.Font
+public typealias ATRFontWeight = AttributedCore.Attributed.FontWeight
+public typealias ATRFontWidth = AttributedCore.Attributed.FontWidth
+public typealias ATRFontAxis = AttributedCore.Attributed.FontAxis
+public typealias ATRTextEnvironment = AttributedCore.Attributed.TextEnvironment
+public typealias ATRContentSizeCategory = AttributedCore.Attributed.ContentSizeCategory
+public typealias ATRLegibilityWeight = AttributedCore.Attributed.LegibilityWeight
+public typealias ATRTextFitting = AttributedCore.Attributed.TextFitting
+public typealias ATRTextAnimation = Attributed.TextAnimation
+public typealias ATRFittingTextView = Attributed.FittingTextView

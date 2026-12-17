@@ -129,9 +129,32 @@ final class LoweringTests: XCTestCase {
         )
         XCTAssertEqual(
             (0..<lowered.document.fontCount).map {
-                lowered.document.font(IR.FontRef(index: Int32($0))).pointSize
+                lowered.document.font(IR.FontRef(index: Int32($0)))?.pointSize
             },
             [12, 16]
+        )
+    }
+
+    // The document's alignment fills in for paragraphs that set none.
+    func testDocumentAlignmentIsAParagraphDefault() {
+        let lowered = AttributedText {
+            Paragraph { "Inherits" }
+            Paragraph { "Own" }.alignment(.right)
+        }
+        .alignment(.center)
+        .lower()
+
+        XCTAssertEqual(
+            opsDump(lowered.document),
+            """
+            base paragraph{} text{fg=c0}
+            P paragraph{align=center} text{}
+              "Inherits"
+            /P
+            P paragraph{align=right} text{}
+              "Own"
+            /P
+            """
         )
     }
 

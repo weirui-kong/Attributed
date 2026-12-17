@@ -147,6 +147,10 @@ CFRef<CFMutableDictionaryRef> Typesetter::attributes(uint32_t styleIndex) const 
         CFDictionarySetValue(attributes.get(), kCTKernAttributeName, makeNumber(style.kern).get());
     }
 
+    if (style.tracking != 0) {
+        CFDictionarySetValue(attributes.get(), kCTTrackingAttributeName, makeNumber(style.tracking).get());
+    }
+
     // Layout is color-independent; the renderer sets each run's fill.
     CFDictionarySetValue(attributes.get(), kCTForegroundColorFromContextAttributeName, kCFBooleanTrue);
     return attributes;
@@ -263,11 +267,14 @@ void Typesetter::assignFallbackFonts(
 
         // Split the stretch where one fallback stops covering it.
         while (start < end) {
-            CTFontRef fallback = context_.fonts.fallbacks->fallback(
-                fontIndex,
+            auto [cache, key] = context_.fonts.fallbacksFor(fontIndex);
+            CTFontRef fallback = cache->fallback(
+                key,
                 base,
+                context_.fonts.base(fontIndex),
                 characters,
-                CFRangeMake(start, end - start)
+                CFRangeMake(start, end - start),
+                context_.fonts.matchesWidth(fontIndex)
             );
             CFIndex stop = start;
 

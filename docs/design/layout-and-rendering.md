@@ -41,7 +41,7 @@ The C++ layout is split by stage under `Sources/AttributedEngine/layout/`, shari
 | `Typesetter` | Builds each paragraph's CoreText input on first use: attributes, attachment measurement, run delegates, the unsized-AsyncImage placeholder |
 | `LineBreaker` | Breaks and places lines: spacing, line height modes, alignment, container limits, truncation |
 | `LayoutAnnotator` | Runs in visual order, attachment frames, gradient groups, underline segments, hit regions, size |
-| `FallbackFontCache.cpp` | The per-document shared fallback fonts the typesetter assigns |
+| `FallbackFontCache.cpp` | The shared fallback fonts the typesetter assigns: one cache per realized font, or per font table for tables built by hand |
 | `Layout.cpp` | `computeLayout` wires the three stages together and decides whether a previous layout can be reused |
 | `Geometry.cpp` | Position and rect queries over a finished layout ([text-geometry.md](text-geometry.md)) |
 
@@ -50,7 +50,7 @@ The C++ layout is split by stage under `Sources/AttributedEngine/layout/`, shari
    - Natural writing direction resolves to the paragraph's first strong character, then left-to-right. This approximates the Unicode first-strong rule with script block ranges, not a full property database.
    - An underline without its own fill takes the foreground fill here.
 2. **Typeset** (per container): one `CFAttributedString` per paragraph, used only as CoreText input. It carries the font, kern, writing direction, a run delegate for each attachment, and private attributes that map every `CTRun`, including truncation-token runs, back to its style and attachment.
-   - **Fallback fonts are assigned explicitly.** CoreText creates its own fallback font objects for every typesetter. With one typesetter per paragraph, that means thousands of copies of the same few fonts at tens of kilobytes each. The typesetter finds characters the run's font cannot draw. It widens them to whole composed character sequences and assigns the font `CTFontCreateForString` picks, taken from the document's `FallbackFontCache` (thread-safe; one instance per font and fallback). Line widths are unchanged.
+   - **Fallback fonts are assigned explicitly.** CoreText creates its own fallback font objects for every typesetter. With one typesetter per paragraph, that means thousands of copies of the same few fonts at tens of kilobytes each. The typesetter finds characters the run's font cannot draw. It widens them to whole composed character sequences and assigns the font `CTFontCreateForString` picks, taken from a `FallbackFontCache` (thread-safe; one instance per font and fallback). Realized fonts carry their own cache, shared by every document that uses the font; tables built by hand use one per table. Line widths are unchanged.
    - Measured on 5,000 mixed-script paragraphs: 410 MB → 85 MB, and 965 ms → 615 ms.
 3. **Break lines** with `CTTypesetterSuggestLineBreak` against the container width.
 4. **Place lines** top to bottom:

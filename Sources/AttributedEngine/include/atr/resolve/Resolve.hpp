@@ -7,8 +7,20 @@
 
 namespace atr {
 
-// The default font is supplied by the facade, outside the font table.
+// The default font spec is supplied by the facade, outside the font table.
 constexpr int32_t kDefaultFont = -1;
+
+// A font spec with the per-axis refinements that apply to a run. The facade
+// realizes each one as a CTFont for an environment.
+struct ResolvedFont {
+    int32_t spec = kDefaultFont;
+    std::optional<double> weight;
+    std::optional<double> width;
+    std::optional<double> size;
+
+    bool hasRefinements() const { return weight || width || size; }
+    bool operator==(const ResolvedFont &other) const = default;
+};
 
 constexpr uint32_t kNoInteractionSet = UINT32_MAX;
 
@@ -17,7 +29,10 @@ constexpr char16_t kAttachmentCharacter = u'\uFFFC';
 
 // A text style with inheritance applied and every field concrete.
 struct ResolvedTextStyle {
+    // Index into ResolvedDocument::fonts, or kDefaultFont for the default
+    // spec without refinements.
     int32_t font = kDefaultFont;
+    double tracking = 0;
     Fill foreground;
     std::optional<int32_t> backgroundColor;
     double kern = 0;
@@ -61,6 +76,10 @@ struct ResolvedParagraph {
 
 struct ResolvedDocument {
     std::vector<ResolvedTextStyle> styles;
+    // Entries below the number of font specs the document uses are those
+    // specs without refinements, at their own index; refined combinations
+    // follow. So a document without refinements indexes fonts by spec.
+    std::vector<ResolvedFont> fonts;
     // Interaction IDs that apply to a run, innermost first, at most one per
     // gesture key. Equal sets share one index.
     std::vector<std::vector<uint32_t>> interactionSets;

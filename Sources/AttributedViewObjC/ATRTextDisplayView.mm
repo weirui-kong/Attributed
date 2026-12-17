@@ -57,6 +57,7 @@ CGSize ceilSize(CGSize size) {
 // render snapshot, the tile controller that draws it, the scroll observer
 // that drives tiling, and the hit view manager for gestures.
 @implementation ATRTextDisplayView {
+    ATRTextEnvironment _textEnvironment;
     ATRTextLayout *_textLayout;
     ATRTextLayout *_measureLayout;
     // Supplied with the document; kept only until it is installed or an
@@ -112,6 +113,7 @@ CGSize ceilSize(CGSize size) {
     self.opaque = NO;
 #endif
 
+    _textEnvironment = [self environmentFromTraits];
     _images = [NSMutableDictionary dictionary];
     _contentSizes = [NSMutableDictionary dictionary];
     _tiles = [[ATRTileController alloc] initWithHostLayer:self.layer];
@@ -281,10 +283,23 @@ CGSize ceilSize(CGSize size) {
     };
 }
 
+- (ATRTextEnvironment)environmentFromTraits {
+#if TARGET_OS_OSX
+    return ATRTextEnvironmentDefault;
+#else
+    return ATRTextEnvironmentMake(self.traitCollection);
+#endif
+}
+
+- (ATRTextEnvironment)textEnvironment {
+    return _textEnvironment;
+}
+
 - (ATRTextLayout *)layoutForWidth:(CGFloat)width {
     // The current layout, even if invalidated, lets an image arriving
     // relayout only its own paragraph.
     return [_document layoutWithContainer:[self containerForWidth:width]
+                              environment:_textEnvironment
                           truncationToken:_truncationToken
                    attachmentContentSizes:_contentSizes
                            previousLayout:_textLayout];
@@ -303,6 +318,7 @@ CGSize ceilSize(CGSize size) {
     return container.width == expected.width && container.maxHeight == expected.maxHeight
         && container.maximumNumberOfLines == expected.maximumNumberOfLines
         && container.lineHeightMode == expected.lineHeightMode
+        && ATRTextEnvironmentEqual(layout.environment, _textEnvironment)
         && [token isEqualToString:_truncationToken ?: kDefaultTruncationToken]
         && [layout.attachmentContentSizes isEqualToDictionary:_contentSizes];
 }
@@ -323,16 +339,21 @@ CGSize ceilSize(CGSize size) {
 }
 
 - (CGSize)sizeThatFitsWidth:(CGFloat)width {
+    ATRTextLayout *layout = [self layoutFittingWidth:width];
+    return layout ? ceilSize(layout.size) : CGSizeZero;
+}
+
+- (ATRTextLayout *)layoutFittingWidth:(CGFloat)width {
     if (!_document || !(width > 0)) {
-        return CGSizeZero;
+        return nil;
     }
 
     if (ATRTextLayout *existing = [self existingLayoutForWidth:width]) {
-        return ceilSize(existing.size);
+        return existing;
     }
 
     _measureLayout = [self layoutForWidth:width];
-    return ceilSize(_measureLayout.size);
+    return _measureLayout;
 }
 
 - (CGSize)intrinsicContentSize {
@@ -520,6 +541,20 @@ CGSize ceilSize(CGSize size) {
     _transitionCompletion = nil;
     id<ATRTextTransitionEffect> effect = resolve(_transitionEffect);
 
+    // An effect that cannot take this change leaves the text to be replaced.
+    if ([effect respondsToSelector:@selector(acceptsDocument:fromDocument:environment:)]
+        && ![effect acceptsDocument:document fromDocument:_document environment:_textEnvironment]) {
+        _transitionCompletion = superseded;
+        [self endTransition:ATRTextTransitionOutcomeInterrupted];
+        [self replaceDocument:document layout:layout];
+
+        if (completion) {
+            completion(ATRTextTransitionOutcomeSkipped);
+        }
+
+        return;
+    }
+
     if (effect != _transitionEffect) {
         [self endTransition:ATRTextTransitionOutcomeSuperseded];
         __weak ATRTextDisplayView *weakSelf = self;
@@ -641,6 +676,14 @@ CGSize ceilSize(CGSize size) {
 #else
 - (void)traitCollectionDidChange:(UITraitCollection *)previousTraitCollection {
     [super traitCollectionDidChange:previousTraitCollection];
+    ATRTextEnvironment environment = [self environmentFromTraits];
+
+    // Dynamic Type and Bold Text are layout inputs like the width: fonts are
+    // realized again and the text is laid out again.
+    if (!ATRTextEnvironmentEqual(environment, _textEnvironment)) {
+        _textEnvironment = environment;
+        [self invalidateLayout];
+    }
 
     if ([self.traitCollection hasDifferentColorAppearanceComparedToTraitCollection:previousTraitCollection]) {
         [self invalidateContent];

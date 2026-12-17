@@ -7,6 +7,7 @@ import PackageDescription
 // Swift is a thin top layer; heavy work lives in the ObjC++ and C++ targets.
 //
 //   Attributed (facade)
+//   ├─ AttributedComponents ── public API of AttributedUI and AttributedCore only
 //   ├─ AttributedUI ──────── AttributedViewObjC ─┐
 //   └─ AttributedCore ────── AttributedEngineObjC ┴─ AttributedEngine (C++)
 let package = Package(
@@ -19,11 +20,17 @@ let package = Package(
         .library(name: "Attributed", targets: ["Attributed"]),
         // DSL and layout without views, for example to measure off the main thread.
         .library(name: "AttributedCore", targets: ["AttributedCore"]),
-        .library(name: "AttributedUI", targets: ["AttributedUI"])
+        .library(name: "AttributedUI", targets: ["AttributedUI"]),
+        // Components built only from the public API, such as FittingTextView.
+        .library(name: "AttributedComponents", targets: ["AttributedComponents"])
     ],
     targets: [
         .target(
             name: "Attributed",
+            dependencies: ["AttributedCore", "AttributedUI", "AttributedComponents"]
+        ),
+        .target(
+            name: "AttributedComponents",
             dependencies: ["AttributedCore", "AttributedUI"]
         ),
         .target(
@@ -74,8 +81,14 @@ let package = Package(
             dependencies: ["AttributedUI", "AttributedCore", "AttributedViewObjC", "AttributedEngineObjC"]
         ),
         .testTarget(
+            name: "AttributedComponentsTests",
+            dependencies: ["AttributedComponents", "AttributedUI", "AttributedCore"]
+        ),
+        .testTarget(
             name: "AttributedEngineTests",
-            dependencies: ["AttributedEngineObjC", "AttributedEngine"]
+            dependencies: ["AttributedEngineObjC", "AttributedEngine"],
+            // The facade's internal headers, for tests of its caches.
+            cSettings: [.headerSearchPath("../../Sources/AttributedEngineObjC")]
         ),
         .testTarget(
             name: "AttributedViewObjCTests",

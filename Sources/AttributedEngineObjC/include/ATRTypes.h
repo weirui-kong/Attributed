@@ -120,11 +120,21 @@ typedef NS_OPTIONS(uint32_t, ATRTextStyleFields) {
     ATRTextStyleFieldBaselineOffset = 1 << 4,
     ATRTextStyleFieldUnderline = 1 << 5,
     ATRTextStyleFieldUnderlineFill = 1 << 6,
+    ATRTextStyleFieldFontWeight = 1 << 7,
+    ATRTextStyleFieldFontWidth = 1 << 8,
+    ATRTextStyleFieldFontSize = 1 << 9,
+    ATRTextStyleFieldTracking = 1 << 10,
 };
 
+// `font` is a font spec index. The weight (OpenType wght), width (wdth,
+// percent), and size refine the inherited spec one by one.
 typedef struct ATRTextStyle {
     ATRTextStyleFields fields;
     int32_t font;
+    double fontWeight;
+    double fontWidth;
+    double fontSize;
+    double tracking;
     ATRFill foreground;
     int32_t backgroundColor;
     double kern;

@@ -36,8 +36,9 @@ struct Document: @unchecked Sendable {
         Int(engine.colorCount)
     }
 
-    func font(_ font: FontRef) -> PlatformFont {
-        engine.font(at: UInt(font.index))
+    // The given platform font of a spec; nil for the system font.
+    func font(_ font: FontRef) -> PlatformFont? {
+        engine.fontSpec(at: UInt(font.index)).font
     }
 
     func color(_ color: ColorRef) -> PlatformColor {
@@ -62,6 +63,12 @@ struct Span: Hashable, Sendable {
 // A nil field inherits the value from the enclosing scope.
 struct TextStyle: Hashable, Sendable {
     public var font: FontRef?
+    // Refine the inherited font one by one.
+    public var fontWeight: Attributed.FontWeight?
+    public var fontWidth: Attributed.FontWidth?
+    public var fontSize: Double?
+    // CoreText tracking, in points.
+    public var tracking: Double?
     public var foreground: Fill?
     public var backgroundColor: ColorRef?
     public var kern: Double?

@@ -19,9 +19,11 @@ let lowered = text.lower()   // IR.LoweredText
 
 ## Text
 
-`Text` modifiers: `font`, `foregroundColor`, `gradient(_:)`, `backgroundColor`, `kern`, `baselineOffset`, `underline(_:color:)`, `underline(_:gradient:)`, `link(_:)`.
+`Text` modifiers: `font` (an `Attributed.Font` or a platform font), `fontWeight`, `fontWidth`, `fontSize`, `tracking`, `foregroundColor`, `gradient(_:)`, `backgroundColor`, `kern`, `baselineOffset`, `underline(_:color:)`, `underline(_:gradient:)`, `link(_:)`.
 
-`Paragraph` modifiers: `font`, `foregroundColor`, `backgroundColor`, `kern`, `alignment`, `baseWritingDirection`, `lineSpacing`, `paragraphSpacing`.
+`Paragraph` modifiers: `font`, `fontWeight`, `fontWidth`, `fontSize`, `tracking`, `foregroundColor`, `backgroundColor`, `kern`, `alignment`, `baseWritingDirection`, `lineSpacing`, `paragraphSpacing`.
+
+`AttributedText` modifiers set document-wide defaults: `font`, `fontWeight`, `fontWidth`, `fontSize`, `tracking`, `foregroundColor`, `kern`, and `alignment` (for paragraphs that set none). Fonts, axes, and Dynamic Type: [typography.md](typography.md).
 
 ### Foreground fill
 

@@ -15,6 +15,7 @@ Attributed builds rich text with a Swift DSL and displays it in its own text vie
 - **Images inline**, given up front or loaded after the text appears.
 - **Complex scripts**: Arabic and Hebrew, plus line height that can grow to fit the stacked marks of Thai, Myanmar, and Tibetan.
 - **Text transitions**: SwiftUI's numeric text transition on iOS, drawn with Metal, for prices and counters.
+- **Typography**: any font weight, width, and size, followed by the Chinese fallback font; Dynamic Type and Bold Text; animated style changes; and a one-line view that narrows, tightens, then scrolls to fit.
 - **Long text**: layout on any thread, viewport tiling, and hit views only near the screen. In the demo, 1M characters of mixed scripts and styles scroll at full frame rate.
 
 ## Examples
@@ -160,6 +161,26 @@ textView.setText(price, transition: .numericText(.upward)) { outcome in
 }
 ```
 
+### Typography
+
+A font value sets the base; weight, width, size, and tracking refine it one by one. Text styles follow Dynamic Type and Bold Text.
+
+```swift
+let title = ATRAttributedText {
+    ATRParagraph { "Compression Quality 压缩质量" }
+}
+.font(.subheadline)
+.fontWeight(.semibold)
+.fontWidth(.condensed)
+
+// Animates weight, width, size, tracking, and colors between two styles of the same text.
+textView.setText(title.fontWeight(.regular), transition: .interpolate())
+
+// One line that narrows, then tightens, then scrolls as a marquee.
+let label = ATRFittingTextView()
+label.text = title
+```
+
 ### Layout off the main thread
 
 ```swift
@@ -181,6 +202,7 @@ layout.size; layout.lineCount; layout.isTruncated
 
 - **Showcase**: every feature, mixed styles, and multilingual text.
 - **Transitions**: the numeric text transition above SwiftUI's own, for comparison.
+- **Typography**: font axes, Dynamic Type, fitting and the marquee, style animation, and baselines.
 - **Performance**: up to 1M characters in one text view, timed stage by stage.
 - **Stress**: random view lifecycles and background layout, checked for hangs.
 
@@ -208,6 +230,7 @@ xcodebuild -downloadComponent MetalToolchain
 | [IR](docs/design/ir.md) | Op stream, styles, resources, invariants, dump format |
 | [Layout and rendering](docs/design/layout-and-rendering.md) | Layout pipeline, drawing, the text view, tiling, gestures |
 | [Text transitions](docs/design/text-transitions.md) | Numeric text transition: glyph atoms, host, effect, comparison with SwiftUI |
+| [Typography](docs/design/typography.md) | Font axes, fallback fonts, Dynamic Type, baselines, fitting, style animation, `FittingTextView` |
 | [Roadmap](docs/design/roadmap.md) | Progress checklist |
 | [Decisions](docs/design/decisions.md) | Decision log and open questions |
 

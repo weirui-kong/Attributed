@@ -23,13 +23,29 @@ namespace atr {
 // layout uses one typesetter per paragraph, so a document with many
 // paragraphs in fallback scripts would hold thousands of copies of the same
 // few fonts, tens of kilobytes each. Layout assigns fallback fonts from this
-// cache instead, so each fallback of a font exists once per document.
+// cache instead, so each fallback of a font exists once per cache: once per
+// realized font shared by every document that uses it (FontTable::
+// fontFallbacks), or once per table for fonts without a cache of their own.
 // Thread-safe.
+//
+// A fallback follows the base font's variations: it gets the base's weight
+// when it has a `wght` axis (iOS drops it otherwise), and, when
+// `matchesWidth`, the base's width: the same `wdth` value, or for a font with
+// only the private `WDTH` axis (PingFang UI) the value whose advance ratio
+// matches the base's.
 class FallbackFontCache {
 public:
     // The fallback CoreText picks for the start of `range`, as the shared
     // instance for `font`, the index of `base` in its font table.
-    CTFontRef fallback(int32_t font, CTFontRef base, CFStringRef string, CFRange range);
+    // `baseDescriptor` is what `base` was made from (see varyFont).
+    CTFontRef fallback(
+        int32_t font,
+        CTFontRef base,
+        CTFontDescriptorRef baseDescriptor,
+        CFStringRef string,
+        CFRange range,
+        bool matchesWidth = true
+    );
 
 private:
     struct Entry {
@@ -43,13 +59,51 @@ private:
 };
 
 // Fonts as CoreText objects, so layout never touches UIKit or AppKit.
+// Indexed like ResolvedDocument::fonts.
 struct FontTable {
     CFRef<CTFontRef> defaultFont;
     std::vector<CFRef<CTFontRef>> fonts;
+    // The variation-free descriptor each font was made from, so it can be
+    // varied again (see varyFont); for missing entries `base` has none, and
+    // varying starts from the font's own descriptor.
+    CFRef<CTFontDescriptorRef> defaultBase;
+    std::vector<CFRef<CTFontDescriptorRef>> bases;
+    // Whether fallbacks of a font follow its width; missing entries are true.
+    bool defaultMatchesFallbackWidth = true;
+    std::vector<bool> matchesFallbackWidth;
     std::shared_ptr<FallbackFontCache> fallbacks = std::make_shared<FallbackFontCache>();
+    // A cache per font, kept with the realized font so documents that share
+    // the font share its fallbacks and the work of matching them; missing
+    // entries use `fallbacks`.
+    std::shared_ptr<FallbackFontCache> defaultFontFallbacks;
+    std::vector<std::shared_ptr<FallbackFontCache>> fontFallbacks;
 
     CTFontRef font(int32_t index) const {
         return index == kDefaultFont ? defaultFont.get() : fonts[index].get();
+    }
+
+    // The cache for font `index`'s fallbacks and the key to use in it.
+    std::pair<FallbackFontCache *, int32_t> fallbacksFor(int32_t index) const {
+        const auto &own = index == kDefaultFont
+            ? defaultFontFallbacks
+            : (static_cast<size_t>(index) < fontFallbacks.size() ? fontFallbacks[index] : nullptr);
+        return own ? std::make_pair(own.get(), 0) : std::make_pair(fallbacks.get(), index);
+    }
+
+    CTFontDescriptorRef base(int32_t index) const {
+        if (index == kDefaultFont) {
+            return defaultBase.get();
+        }
+
+        return static_cast<size_t>(index) < bases.size() ? bases[index].get() : nullptr;
+    }
+
+    bool matchesWidth(int32_t index) const {
+        if (index == kDefaultFont) {
+            return defaultMatchesFallbackWidth;
+        }
+
+        return static_cast<size_t>(index) >= matchesFallbackWidth.size() || matchesFallbackWidth[index];
     }
 };
 

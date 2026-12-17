@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 #import "ATRDocument.h"
+#import "ATRFont.h"
 #import "ATRTypes.h"
 
 // Builds a document in engine memory. Structural misuse, such as nesting
@@ -15,6 +16,8 @@
 // Equal fonts, colors, and gradients share one index. `colors` and, when
 // given, `locations` must each hold `count` elements; `count` must be
 // positive.
+- (int32_t)registerFontSpec:(nonnull ATRFontSpec *)spec;
+// The font as given, not following Dynamic Type.
 - (int32_t)registerFont:(nonnull ATRPlatformFont *)font;
 - (int32_t)registerColor:(nonnull ATRPlatformColor *)color;
 - (int32_t)registerGradientWithColors:(const int32_t *_Nonnull)colors
@@ -24,6 +27,10 @@
 
 // Returns the new interaction's ID, for use with pushSpan:interaction:.
 - (uint32_t)registerInteractionWithGesture:(ATRGesture)gesture;
+
+// Defaults for the whole document, inherited by every paragraph. May be
+// called at any time before finishing; the last call wins.
+- (void)setDocumentTextStyle:(ATRTextStyle)textStyle;
 
 - (void)beginParagraph:(ATRParagraphStyle)paragraphStyle textStyle:(ATRTextStyle)textStyle;
 - (void)endParagraph;

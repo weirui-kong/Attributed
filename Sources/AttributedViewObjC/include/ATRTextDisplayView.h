@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 #import "ATRDocument.h"
+#import "ATRFont.h"
 #import "ATRGestures.h"
 #import "ATRHitView.h"
 #import "ATRTextLayout.h"
@@ -40,6 +41,10 @@
 // Nil uses U+2026.
 @property (nonatomic, copy, nullable) NSString *truncationToken;
 @property (nonatomic) ATRLineHeightMode lineHeightMode;
+// The content size category and legibility weight of the view's traits on
+// iOS, the default on macOS. A change lays the text out again; a layout
+// made ahead of time is used only for the same environment.
+@property (nonatomic, readonly) ATRTextEnvironment textEnvironment;
 
 // Off by default. When on, drawing is split into horizontal tiles of
 // `tileHeight` points, and only tiles near the visible part of the first
@@ -79,6 +84,10 @@
 
 // The rounded-up layout size for `width`.
 - (CGSize)sizeThatFitsWidth:(CGFloat)width;
+
+// The layout for `width`: one already at hand, or a new one kept for the next
+// layout pass at that width. Nil without a document or a positive width.
+- (nullable ATRTextLayout *)layoutFittingWidth:(CGFloat)width;
 
 // Diagnostics.
 @property (nonatomic, readonly, nonnull) NSIndexSet *renderedTileIndexes;

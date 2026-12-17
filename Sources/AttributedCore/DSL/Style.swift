@@ -93,7 +93,11 @@ enum Fill {
 
 // DSL nodes keep platform values until lowering registers them as resources.
 struct InlineStyle {
-    var font: PlatformFont?
+    var font: Font?
+    var fontWeight: FontWeight?
+    var fontWidth: FontWidth?
+    var fontSize: CGFloat?
+    var tracking: CGFloat?
     var foreground: Fill?
     var backgroundColor: PlatformColor?
     var kern: CGFloat?
@@ -104,6 +108,10 @@ struct InlineStyle {
     func lowered(into builder: inout IR.Builder) -> IR.TextStyle {
         var result = IR.TextStyle()
         result.font = font.map { builder.font($0) }
+        result.fontWeight = fontWeight
+        result.fontWidth = fontWidth
+        result.fontSize = fontSize.map(Double.init)
+        result.tracking = tracking.map(Double.init)
         result.foreground = foreground?.lowered(into: &builder)
         result.backgroundColor = backgroundColor.map { builder.color($0) }
         result.kern = kern.map(Double.init)

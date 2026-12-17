@@ -50,6 +50,7 @@ atr::TextPosition enginePosition(ATRTextPosition position) {
 - (instancetype)initWithLayout:(std::shared_ptr<const atr::Layout>)layout
                       document:(ATRDocument *)document
                      container:(ATRTextContainer)container
+                   environment:(ATRTextEnvironment)environment
                truncationToken:(NSString *)truncationToken
         attachmentContentSizes:(NSDictionary<NSNumber *, NSValue *> *)attachmentContentSizes {
     self = [super init];
@@ -58,6 +59,7 @@ atr::TextPosition enginePosition(ATRTextPosition position) {
         _layout = std::move(layout);
         _document = document;
         _container = container;
+        _environment = environment;
         _truncationToken = [truncationToken copy];
         _attachmentContentSizes = [attachmentContentSizes copy] ?: @{};
     }

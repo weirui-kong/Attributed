@@ -55,7 +55,7 @@ Design: [layout-and-rendering.md](layout-and-rendering.md).
 - [x] Delegate events with attached values, text ranges, text, location, and rects.
 - [x] Basic accessibility label.
 - [x] Layout ahead of time: prepared text from any thread, applied synchronously by the view.
-- [ ] Relayout on Dynamic Type changes (needs a font table that re-resolves text styles).
+- [x] Relayout on Dynamic Type changes (P6).
 - [ ] Richer accessibility (per-link elements).
 - [ ] SwiftUI bridge.
 - [x] New UIKit demo app (`Demo/AttributedDemo`): home list and a feature showcase; LookinServer for view debugging.
@@ -88,5 +88,21 @@ Design: [text-transitions.md](text-transitions.md).
 - [x] Demo page that shows the effect above SwiftUI's own.
 - [ ] macOS overlay.
 - [ ] `blurReplace`.
+
+## P6: Typography
+
+Design: [typography.md](typography.md).
+
+- [x] Design the layers, font API, environment, fitting, animation, and component.
+- [x] Engine: font specs in the IR, per-axis inheritance, tracking.
+- [x] Facade: font tables per environment, quantized; text-style sizes and Bold Text weights.
+- [x] Fallback fonts follow weight and width (PingFang `WDTH` by measured ratio).
+- [x] Swift `Font`, `FontWeight`, `FontWidth`, `FontAxis`, `TextEnvironment`, and the modifiers, including document-level ones.
+- [x] `TextView` follows Dynamic Type and Bold Text; prepared text matches on the environment.
+- [x] Baselines on `TextLayout` and for Auto Layout on `TextView`.
+- [x] `TextFitting`.
+- [x] `TextTransition.interpolate`.
+- [x] `AttributedComponents` product with `FittingTextView` and its marquee.
+- [x] Demo Typography page.
 
 Out of scope for now: editing and input methods.

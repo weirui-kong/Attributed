@@ -1,6 +1,7 @@
 // Copyright 2026 Kong Weirui
 // SPDX-License-Identifier: MIT
 
+#import "ATRFont.h"
 #import "ATRTypes.h"
 
 @class ATRDocument;
@@ -11,6 +12,7 @@
 
 @property (nonatomic, readonly, nonnull) ATRDocument *document;
 @property (nonatomic, readonly) ATRTextContainer container;
+@property (nonatomic, readonly) ATRTextEnvironment environment;
 // The inputs besides the container, so a view can tell whether a layout made
 // elsewhere still matches its own settings.
 @property (nonatomic, readonly, copy, nullable) NSString *truncationToken;
@@ -59,5 +61,25 @@
 - (nonnull NSArray<NSValue *> *)selectionRectsForRange:(NSRange)range minY:(CGFloat)minY maxY:(CGFloat)maxY;
 - (CGRect)boundingRectForRange:(NSRange)range;
 - (NSRange)rangeEnclosingIndex:(NSUInteger)index granularity:(ATRTextGranularity)granularity;
+
+@end
+
+// Styles between two documents with the same text, for animating weight,
+// width, size, tracking, kern, baseline offset, and colors.
+@interface ATRTextLayout (Interpolation)
+
+// Whether `to` can follow `from` with styles in between: the same text with
+// attachments in the same places, and each pair of fonts from one family.
++ (BOOL)canInterpolateFromDocument:(nonnull ATRDocument *)from
+                        toDocument:(nonnull ATRDocument *)to
+                       environment:(ATRTextEnvironment)environment;
+
+// `to`'s content laid out in `to`'s container and environment with styles
+// between `from`'s and `to`'s at `progress`, which may leave 0...1 (colors
+// stay within it). Fonts are quantized like any others. Nil when the two
+// cannot be interpolated. Its document is made for this layout.
++ (nullable ATRTextLayout *)layoutInterpolatingFrom:(nonnull ATRTextLayout *)from
+                                                 to:(nonnull ATRTextLayout *)to
+                                           progress:(double)progress;
 
 @end

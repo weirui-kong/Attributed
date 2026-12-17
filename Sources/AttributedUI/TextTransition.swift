@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import AttributedCore
+import Foundation
 internal import AttributedViewObjC
 
 public extension Attributed {
@@ -26,10 +27,73 @@ struct TextTransition {
         }
     }
 
+    // Moves the styles of the text on screen to those of new text with the
+    // same characters: weight, width, size, optical size and other axes,
+    // tracking, kern, baseline offset, and colors. Other style changes, such
+    // as a gradient, take the new value at once. Text that differs, or a
+    // font from another family or design, is replaced without a transition
+    // (`.skipped`). Each frame is laid out and drawn on the main thread, so
+    // keep it to short text such as labels and titles. The view takes the
+    // new text's size at once; frames may draw past its bounds meanwhile.
+    // A new call while one runs carries on from the styles shown.
+    public static func interpolate(_ animation: TextAnimation = .default) -> TextTransition {
+        TextTransition { running in
+            let effect = running as? ATRInterpolatingTextTransition ?? ATRInterpolatingTextTransition()
+            animation.apply(to: effect)
+            return effect
+        }
+    }
+
     // Builds what numericText otherwise builds on its first run, on the main
     // thread. Synchronous and safe on any thread; meant for a background one.
     public static func prewarmNumericText() -> TextTransitionPrewarmResult {
         TextTransitionPrewarmResult(ATRNumericTextTransition.prewarm())
+    }
+}
+
+// Timing for `TextTransition.interpolate`.
+struct TextAnimation: Hashable, Sendable {
+    enum Curve: Hashable, Sendable {
+        case linear
+        case easeInOut
+        case spring(bounce: Double)
+    }
+
+    let curve: Curve
+    public let duration: TimeInterval
+
+    public static func linear(duration: TimeInterval) -> Self {
+        precondition(duration > 0, "An animation needs a positive duration.")
+        return Self(curve: .linear, duration: duration)
+    }
+
+    public static func easeInOut(duration: TimeInterval) -> Self {
+        precondition(duration > 0, "An animation needs a positive duration.")
+        return Self(curve: .easeInOut, duration: duration)
+    }
+
+    // Like SwiftUI's `spring(duration:bounce:)`: settles in about `duration`;
+    // `bounce` 0 does not overshoot, toward 1 bounces more.
+    public static func spring(duration: TimeInterval = 0.35, bounce: Double = 0) -> Self {
+        precondition(duration > 0, "An animation needs a positive duration.")
+        precondition((-1...1).contains(bounce), "A bounce is between -1 and 1.")
+        return Self(curve: .spring(bounce: bounce), duration: duration)
+    }
+
+    public static let `default` = spring()
+
+    func apply(to effect: ATRInterpolatingTextTransition) {
+        effect.duration = duration
+
+        switch curve {
+        case .linear:
+            effect.curve = .linear
+        case .easeInOut:
+            effect.curve = .easeInOut
+        case let .spring(bounce):
+            effect.curve = .spring
+            effect.bounce = bounce
+        }
     }
 }
 

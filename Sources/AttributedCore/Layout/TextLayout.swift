@@ -40,6 +40,10 @@ struct TextContainer: Hashable, Sendable {
         self.truncationToken = truncationToken
         self.lineHeightMode = lineHeightMode
     }
+
+    // No wrapping: each paragraph is one line, and the layout's width is the
+    // widest paragraph's natural width.
+    public static let unbounded = Self(width: .infinity)
 }
 
 // Immutable; the engine object it wraps is never mutated after creation.
@@ -62,28 +66,59 @@ struct TextLayout: @unchecked Sendable {
     public var isTruncated: Bool {
         engine.isTruncated
     }
+
+    // The environment the fonts were realized for.
+    public var environment: TextEnvironment {
+        TextEnvironment(engineValue: engine.environment)
+    }
+
+    // Baselines of the first and last lines in layout coordinates; nil
+    // without lines.
+    public var firstBaseline: CGFloat? {
+        engine.lineCount > 0 ? engine.line(at: 0).baseline : nil
+    }
+
+    public var lastBaseline: CGFloat? {
+        engine.lineCount > 0 ? engine.line(at: engine.lineCount - 1).baseline : nil
+    }
 }
 }
 
 // Safe to call on any thread: layout runs on CoreText inside the engine.
 public extension Attributed.IR.Document {
-    func layout(in container: Attributed.TextContainer) -> Attributed.TextLayout {
-        let value = ATRTextContainer(
-            width: Double(container.width),
-            maxHeight: Double(container.maxHeight),
-            maximumNumberOfLines: UInt32(clamping: container.maximumNumberOfLines),
-            lineHeightMode: ATRLineHeightMode(rawValue: container.lineHeightMode.rawValue)!
-        )
-
-        return Attributed.TextLayout(
-            engine: engine.layout(with: value, truncationToken: container.truncationToken)
+    func layout(
+        in container: Attributed.TextContainer,
+        environment: Attributed.TextEnvironment = .default
+    ) -> Attributed.TextLayout {
+        Attributed.TextLayout(
+            engine: engine.layout(
+                with: container.engineValue,
+                environment: environment.engineValue,
+                truncationToken: container.truncationToken,
+                attachmentContentSizes: nil,
+                previousLayout: nil
+            )
         )
     }
 }
 
 public extension Attributed.IR.LoweredText {
-    func layout(in container: Attributed.TextContainer) -> Attributed.TextLayout {
-        document.layout(in: container)
+    func layout(
+        in container: Attributed.TextContainer,
+        environment: Attributed.TextEnvironment = .default
+    ) -> Attributed.TextLayout {
+        document.layout(in: container, environment: environment)
+    }
+}
+
+extension Attributed.TextContainer {
+    package var engineValue: ATRTextContainer {
+        ATRTextContainer(
+            width: Double(width),
+            maxHeight: Double(maxHeight),
+            maximumNumberOfLines: UInt32(clamping: maximumNumberOfLines),
+            lineHeightMode: ATRLineHeightMode(rawValue: lineHeightMode.rawValue)!
+        )
     }
 }
 
@@ -115,8 +150,16 @@ struct PreparedText: @unchecked Sendable {
 public extension Attributed.AttributedText {
     // Safe to call on any thread. `.defer` image loaders are not run; the
     // text view runs them after it shows the text.
-    func prepare(in container: Attributed.TextContainer) -> Attributed.PreparedText {
+    // A text view applies it only when its own environment matches.
+    func prepare(
+        in container: Attributed.TextContainer,
+        environment: Attributed.TextEnvironment = .default
+    ) -> Attributed.PreparedText {
         let lowered = lower()
-        return Attributed.PreparedText(text: self, lowered: lowered, layout: lowered.layout(in: container))
+        return Attributed.PreparedText(
+            text: self,
+            lowered: lowered,
+            layout: lowered.layout(in: container, environment: environment)
+        )
     }
 }

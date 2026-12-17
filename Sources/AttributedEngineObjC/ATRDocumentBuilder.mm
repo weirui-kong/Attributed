@@ -4,6 +4,7 @@
 #import "ATRDocumentBuilder.h"
 
 #import "ATRDocument+Internal.h"
+#import "ATRFont+Internal.h"
 
 #if !__has_feature(objc_arc)
 #error "AttributedEngineObjC must be compiled with ARC."
@@ -22,6 +23,22 @@ atr::TextStyle makeTextStyle(const ATRTextStyle &style) {
 
     if (style.fields & ATRTextStyleFieldFont) {
         result.font = style.font;
+    }
+
+    if (style.fields & ATRTextStyleFieldFontWeight) {
+        result.fontWeight = style.fontWeight;
+    }
+
+    if (style.fields & ATRTextStyleFieldFontWidth) {
+        result.fontWidth = style.fontWidth;
+    }
+
+    if (style.fields & ATRTextStyleFieldFontSize) {
+        result.fontSize = style.fontSize;
+    }
+
+    if (style.fields & ATRTextStyleFieldTracking) {
+        result.tracking = style.tracking;
     }
 
     if (style.fields & ATRTextStyleFieldForeground) {
@@ -102,9 +119,10 @@ void check(atr::BuildStatus status) {
 
 @implementation ATRDocumentBuilder {
     atr::DocumentBuilder _builder;
-    NSMutableArray<ATRPlatformFont *> *_fonts;
+    NSMutableArray<ATRFontSpec *> *_fonts;
     NSMutableArray<ATRPlatformColor *> *_colors;
-    NSMapTable<ATRPlatformFont *, NSNumber *> *_fontIndices;
+    NSMapTable<ATRFontSpec *, NSNumber *> *_fontIndices;
+    atr::TextStyle _baseTextStyle;
     NSMapTable<ATRPlatformColor *, NSNumber *> *_colorIndices;
 }
 
@@ -122,16 +140,29 @@ void check(atr::BuildStatus status) {
 #else
         int32_t label = [self registerColor:UIColor.labelColor];
 #endif
-        atr::TextStyle base;
-        base.foreground = atr::Fill{atr::FillKind::Color, label};
-        _builder.setBaseTextStyle(base);
+        _baseTextStyle.foreground = atr::Fill{atr::FillKind::Color, label};
+        _builder.setBaseTextStyle(_baseTextStyle);
     }
 
     return self;
 }
 
 - (int32_t)registerFont:(ATRPlatformFont *)font {
-    return [self registerObject:font in:_fonts indices:_fontIndices];
+    return [self registerFontSpec:[[ATRFontSpec alloc] initWithFont:font]];
+}
+
+- (int32_t)registerFontSpec:(ATRFontSpec *)spec {
+    return [self registerObject:spec in:_fonts indices:_fontIndices];
+}
+
+- (void)setDocumentTextStyle:(ATRTextStyle)textStyle {
+    atr::TextStyle style = makeTextStyle(textStyle);
+    // The root foreground stays unless the document sets its own.
+    if (!style.foreground) {
+        style.foreground = _baseTextStyle.foreground;
+    }
+
+    _builder.setBaseTextStyle(style);
 }
 
 - (int32_t)registerColor:(ATRPlatformColor *)color {
@@ -252,15 +283,10 @@ void check(atr::BuildStatus status) {
 - (ATRDocument *)finish {
     std::shared_ptr<const atr::Document> document;
     check(_builder.finish(document));
-#if TARGET_OS_OSX
-    ATRPlatformFont *defaultFont = [NSFont systemFontOfSize:NSFont.systemFontSize];
-#else
-    ATRPlatformFont *defaultFont = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
-#endif
     return [[ATRDocument alloc] initWithDocument:std::move(document)
-                                           fonts:_fonts
+                                       fontSpecs:_fonts
                                           colors:_colors
-                                     defaultFont:defaultFont];
+                                 defaultFontSpec:ATRDefaultFontSpec()];
 }
 
 @end

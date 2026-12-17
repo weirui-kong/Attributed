@@ -46,6 +46,19 @@ public extension Attributed {
 @MainActor
 final class TextView: PlatformView {
     let display = ATRTextDisplayView(frame: .zero)
+    #if canImport(UIKit)
+    // Hidden labels whose own baselines are held on the text's first and last
+    // baselines, returned for Auto Layout's baseline anchors. Labels, because
+    // UIStackView aligns baselines only of views that have one, and falls back
+    // to their tops otherwise.
+    private let firstBaselineView = UILabel()
+    private let lastBaselineView = UILabel()
+    private var firstBaselineConstraint: NSLayoutConstraint?
+    private var lastBaselineConstraint: NSLayoutConstraint?
+    // Set once Auto Layout asks for a baseline, so views never aligned by
+    // one skip the extra measuring.
+    private var baselinesInUse = false
+    #endif
     private var lowered: IR.LoweredText?
     // Identifies the current text so deferred image loads for replaced text
     // are dropped.
@@ -103,6 +116,13 @@ final class TextView: PlatformView {
     // The layout for the current width, or nil before the first layout pass.
     public var textLayout: TextLayout? {
         display.textLayout.map(TextLayout.init(engine:))
+    }
+
+    // The content size category and Bold Text setting of the view's traits
+    // (the default on macOS). Text styles follow it: a change lays the text
+    // out again. Prepare text for this environment to have it applied as is.
+    public var textEnvironment: TextEnvironment {
+        TextEnvironment(engineValue: display.textEnvironment)
     }
 
     public override init(frame: CGRect) {
@@ -174,9 +194,66 @@ final class TextView: PlatformView {
         measuredSize(forWidth: size.width)
     }
 
+    // The baselines go into the constraints before the layout pass, so views
+    // aligned to them are placed in the same pass. The width is the current
+    // one, or none yet: then the first line, which rarely depends on it.
+    public override func updateConstraints() {
+        if baselinesInUse {
+            let width = bounds.width > 0 ? bounds.width : .greatestFiniteMagnitude
+            setBaselines(from: display.layoutFittingWidth(width).map(TextLayout.init(engine:)))
+        }
+
+        super.updateConstraints()
+    }
+
     public override func layoutSubviews() {
         super.layoutSubviews()
         display.frame = bounds
+        display.layoutIfNeeded()
+
+        // A width the constraint pass did not foresee moves the baselines
+        // late: the views aligned to them follow at the next pass.
+        if baselinesInUse, setBaselines(from: display.textLayout.map(TextLayout.init(engine:))) {
+            superview?.setNeedsLayout()
+        }
+    }
+
+    public override var forFirstBaselineLayout: UIView {
+        useBaselines()
+        return firstBaselineView
+    }
+
+    public override var forLastBaselineLayout: UIView {
+        useBaselines()
+        return lastBaselineView
+    }
+
+    private func useBaselines() {
+        guard !baselinesInUse else {
+            return
+        }
+
+        baselinesInUse = true
+        setNeedsUpdateConstraints()
+    }
+
+    @discardableResult
+    private func setBaselines(from layout: TextLayout?) -> Bool {
+        let first = layout?.firstBaseline ?? 0
+        let last = layout?.lastBaseline ?? 0
+        var changed = false
+
+        if let constraint = firstBaselineConstraint, constraint.constant != first {
+            constraint.constant = first
+            changed = true
+        }
+
+        if let constraint = lastBaselineConstraint, constraint.constant != last {
+            constraint.constant = last
+            changed = true
+        }
+
+        return changed
     }
     #elseif canImport(AppKit)
     public override var isFlipped: Bool {
@@ -187,10 +264,43 @@ final class TextView: PlatformView {
         super.layout()
         display.frame = bounds
     }
+
+    public override var firstBaselineOffsetFromTop: CGFloat {
+        textLayout?.firstBaseline ?? 0
+    }
+
+    public override var lastBaselineOffsetFromBottom: CGFloat {
+        guard let layout = textLayout, let last = layout.lastBaseline else {
+            return 0
+        }
+
+        return bounds.height - last
+    }
     #endif
 
     private func configure() {
         addSubview(display)
+
+        #if canImport(UIKit)
+        for view in [firstBaselineView, lastBaselineView] {
+            // A label without text has no baseline of its own.
+            view.text = " "
+            view.isHidden = true
+            view.isAccessibilityElement = false
+            view.isUserInteractionEnabled = false
+            view.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(view)
+            NSLayoutConstraint.activate([
+                view.leadingAnchor.constraint(equalTo: leadingAnchor),
+                view.widthAnchor.constraint(equalToConstant: 0),
+            ])
+        }
+
+        firstBaselineConstraint = firstBaselineView.firstBaselineAnchor.constraint(equalTo: topAnchor)
+        lastBaselineConstraint = lastBaselineView.lastBaselineAnchor.constraint(equalTo: topAnchor)
+        firstBaselineConstraint?.isActive = true
+        lastBaselineConstraint?.isActive = true
+        #endif
         display.interactionHandler = { [weak self] interaction, location in
             MainActor.assumeIsolated {
                 self?.perform(InteractionID(rawValue: interaction), at: location)
@@ -199,6 +309,10 @@ final class TextView: PlatformView {
         display.contentSizeDidChangeHandler = { [weak self] in
             MainActor.assumeIsolated {
                 self?.invalidateIntrinsicContentSize()
+                #if canImport(UIKit)
+                self?.setNeedsUpdateConstraints()
+                self?.setNeedsLayout()
+                #endif
             }
         }
 
@@ -234,6 +348,9 @@ final class TextView: PlatformView {
         }
 
         #if canImport(UIKit)
+        // The baselines follow the new layout at the next constraint pass.
+        setNeedsUpdateConstraints()
+        setNeedsLayout()
         accessibilityLabel = lowered?.document.engine.plainText
         #elseif canImport(AppKit)
         setAccessibilityLabel(lowered?.document.engine.plainText)

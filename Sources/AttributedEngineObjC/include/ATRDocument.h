@@ -1,12 +1,13 @@
 // Copyright 2026 Kong Weirui
 // SPDX-License-Identifier: MIT
 
+#import "ATRFont.h"
 #import "ATRTextLayout.h"
 #import "ATRTypes.h"
 
 // Immutable document produced by ATRDocumentBuilder. Resource tables keep
-// platform fonts and colors unresolved so dynamic colors can be re-resolved
-// per appearance.
+// font specs and colors unresolved, so fonts are realized per environment
+// and dynamic colors per appearance.
 @interface ATRDocument : NSObject
 
 @property (nonatomic, readonly) NSUInteger fontCount;
@@ -17,7 +18,7 @@
 - (nonnull instancetype)init NS_UNAVAILABLE;
 + (nonnull instancetype)new NS_UNAVAILABLE;
 
-- (nonnull ATRPlatformFont *)fontAtIndex:(NSUInteger)index;
+- (nonnull ATRFontSpec *)fontSpecAtIndex:(NSUInteger)index;
 - (nonnull ATRPlatformColor *)colorAtIndex:(NSUInteger)index;
 
 @property (nonatomic, readonly) NSUInteger interactionCount;
@@ -47,11 +48,23 @@
                         attachmentContentSizes:(nullable NSDictionary<NSNumber *, NSValue *> *)attachmentContentSizes
                                 previousLayout:(nullable ATRTextLayout *)previousLayout;
 
+// The full form; the others use ATRTextEnvironmentDefault. Fonts are
+// realized once per environment and shared by every layout in it.
+- (nonnull ATRTextLayout *)layoutWithContainer:(ATRTextContainer)container
+                                   environment:(ATRTextEnvironment)environment
+                               truncationToken:(nullable NSString *)truncationToken
+                        attachmentContentSizes:(nullable NSDictionary<NSNumber *, NSValue *> *)attachmentContentSizes
+                                previousLayout:(nullable ATRTextLayout *)previousLayout;
+
 - (ATRAttachmentDescriptor)attachmentDescriptorAtIndex:(NSUInteger)index;
 
 // Paragraphs joined by newlines, with attachments replaced by their
 // accessibility labels; for accessibility.
 @property (nonatomic, readonly, nonnull) NSString *plainText;
+
+// The realized fonts for an environment, one per line: "default = ..." then
+// "f<index> = <PostScript name> <size> <tag>=<value>...", for tests.
+- (nonnull NSString *)fontTableDumpForEnvironment:(ATRTextEnvironment)environment;
 
 // Inheritance-resolved paragraphs and runs, for tests.
 - (nonnull NSString *)resolvedDump;

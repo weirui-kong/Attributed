@@ -3,18 +3,19 @@
 
 #import "ATRDocument+Internal.h"
 
+#import "ATRFont+Internal.h"
 #import "ATRTextLayout+Internal.h"
+
+#include <algorithm>
+#include <map>
+#include <mutex>
+#include <vector>
 
 #if !__has_feature(objc_arc)
 #error "AttributedEngineObjC must be compiled with ARC."
 #endif
 
 namespace {
-
-// UIFont and NSFont are toll-free bridged with CTFont.
-atr::CFRef<CTFontRef> makeCTFont(ATRPlatformFont *font) {
-    return atr::CFRef<CTFontRef>::retain((__bridge CTFontRef)font);
-}
 
 std::u16string makeUTF16(NSString *string) {
     std::u16string result(string.length, u'\0');
@@ -29,30 +30,105 @@ std::u16string makeUTF16(NSString *string) {
     std::shared_ptr<const atr::Document> _document;
     // Resolved once so every layout of this document shares it.
     atr::ResolvedDocument _resolved;
-    atr::FontTable _fontTable;
-    NSArray<ATRPlatformFont *> *_fonts;
+    NSArray<ATRFontSpec *> *_fontSpecs;
+    ATRFontSpec *_defaultFontSpec;
+    // Set for a document whose fonts were realized ahead, for every
+    // environment.
+    std::shared_ptr<const atr::FontTable> _fixedFontTable;
+    std::mutex _fontTableMutex;
+    std::map<std::pair<uint8_t, uint8_t>, std::shared_ptr<const atr::FontTable>> _fontTables;
     NSArray<ATRPlatformColor *> *_colors;
 }
 
 - (instancetype)initWithDocument:(std::shared_ptr<const atr::Document>)document
-                           fonts:(NSArray<ATRPlatformFont *> *)fonts
+                       fontSpecs:(NSArray<ATRFontSpec *> *)fontSpecs
                           colors:(NSArray<ATRPlatformColor *> *)colors
-                     defaultFont:(ATRPlatformFont *)defaultFont {
+                 defaultFontSpec:(ATRFontSpec *)defaultFontSpec {
     self = [super init];
 
     if (self) {
         _document = std::move(document);
         _resolved = atr::resolve(*_document);
-        _fonts = [fonts copy];
+        _fontSpecs = [fontSpecs copy];
         _colors = [colors copy];
-        _fontTable.defaultFont = makeCTFont(defaultFont);
-
-        for (ATRPlatformFont *font in _fonts) {
-            _fontTable.fonts.push_back(makeCTFont(font));
-        }
+        _defaultFontSpec = defaultFontSpec;
     }
 
     return self;
+}
+
+- (instancetype)initWithDocument:(std::shared_ptr<const atr::Document>)document
+                        resolved:(atr::ResolvedDocument)resolved
+                       fontTable:(std::shared_ptr<const atr::FontTable>)fontTable
+                       fontSpecs:(NSArray<ATRFontSpec *> *)fontSpecs
+                          colors:(NSArray<ATRPlatformColor *> *)colors
+                 defaultFontSpec:(ATRFontSpec *)defaultFontSpec {
+    self = [super init];
+
+    if (self) {
+        _document = std::move(document);
+        _resolved = std::move(resolved);
+        _fixedFontTable = std::move(fontTable);
+        _fontSpecs = [fontSpecs copy];
+        _colors = [colors copy];
+        _defaultFontSpec = defaultFontSpec;
+    }
+
+    return self;
+}
+
+- (std::shared_ptr<const atr::Document>)sharedEngineDocument {
+    return _document;
+}
+
+- (NSArray<ATRPlatformColor *> *)colors {
+    return _colors;
+}
+
+- (NSArray<ATRFontSpec *> *)fontSpecs {
+    return _fontSpecs;
+}
+
+- (ATRFontSpec *)defaultFontSpec {
+    return _defaultFontSpec;
+}
+
+- (std::shared_ptr<const atr::FontTable>)fontTableForEnvironment:(ATRTextEnvironment)environment {
+    if (_fixedFontTable) {
+        return _fixedFontTable;
+    }
+
+    auto key = std::make_pair(uint8_t(environment.contentSizeCategory), uint8_t(environment.legibilityWeight));
+
+    {
+        std::lock_guard<std::mutex> lock(_fontTableMutex);
+
+        if (auto found = _fontTables.find(key); found != _fontTables.end()) {
+            return found->second;
+        }
+    }
+
+    // Built outside the lock: realizing fonts calls into the platform.
+    auto table = std::make_shared<atr::FontTable>();
+    ATRRealizedFont defaultFont = ATRRealizeFont(_defaultFontSpec, atr::ResolvedFont{}, environment);
+    table->defaultFont = std::move(defaultFont.font);
+    table->defaultBase = std::move(defaultFont.base);
+    table->defaultFontFallbacks = std::move(defaultFont.fallbacks);
+    table->defaultMatchesFallbackWidth = _defaultFontSpec.values.matchesFallbackWidth;
+
+    for (const atr::ResolvedFont &font : _resolved.fonts) {
+        ATRFontSpec *spec = font.spec == atr::kDefaultFont ? _defaultFontSpec : _fontSpecs[font.spec];
+        ATRRealizedFont realized = ATRRealizeFont(spec, font, environment);
+        table->fonts.push_back(std::move(realized.font));
+        table->bases.push_back(std::move(realized.base));
+        table->fontFallbacks.push_back(std::move(realized.fallbacks));
+        table->matchesFallbackWidth.push_back(spec.values.matchesFallbackWidth);
+    }
+
+    std::lock_guard<std::mutex> lock(_fontTableMutex);
+    // A table another thread finished first wins, so every layout of one
+    // environment shares one fallback cache.
+    return _fontTables.emplace(key, std::move(table)).first->second;
 }
 
 - (const atr::Document &)engineDocument {
@@ -63,12 +139,8 @@ std::u16string makeUTF16(NSString *string) {
     return _resolved;
 }
 
-- (const atr::FontTable &)fontTable {
-    return _fontTable;
-}
-
 - (NSUInteger)fontCount {
-    return _fonts.count;
+    return _fontSpecs.count;
 }
 
 - (NSUInteger)colorCount {
@@ -145,8 +217,8 @@ std::u16string makeUTF16(NSString *string) {
                                    length:text.size()];
 }
 
-- (ATRPlatformFont *)fontAtIndex:(NSUInteger)index {
-    return _fonts[index];
+- (ATRFontSpec *)fontSpecAtIndex:(NSUInteger)index {
+    return _fontSpecs[index];
 }
 
 - (ATRPlatformColor *)colorAtIndex:(NSUInteger)index {
@@ -171,6 +243,18 @@ std::u16string makeUTF16(NSString *string) {
                        truncationToken:(NSString *)truncationToken
                 attachmentContentSizes:(NSDictionary<NSNumber *, NSValue *> *)attachmentContentSizes
                         previousLayout:(ATRTextLayout *)previousLayout {
+    return [self layoutWithContainer:container
+                         environment:ATRTextEnvironmentDefault
+                     truncationToken:truncationToken
+              attachmentContentSizes:attachmentContentSizes
+                      previousLayout:previousLayout];
+}
+
+- (ATRTextLayout *)layoutWithContainer:(ATRTextContainer)container
+                           environment:(ATRTextEnvironment)environment
+                       truncationToken:(NSString *)truncationToken
+                attachmentContentSizes:(NSDictionary<NSNumber *, NSValue *> *)attachmentContentSizes
+                        previousLayout:(ATRTextLayout *)previousLayout {
     atr::Container engineContainer;
     engineContainer.width = container.width;
     engineContainer.maxHeight = container.maxHeight;
@@ -187,11 +271,15 @@ std::u16string makeUTF16(NSString *string) {
         engineContainer.attachmentContentSizes[key.unsignedIntValue] = {size.width, size.height};
     }
 
-    const atr::Layout *previous = previousLayout.document == self ? &previousLayout.engineLayout : nullptr;
-    auto layout = atr::computeLayout(*_document, _resolved, _fontTable, engineContainer, previous);
+    // Lines from another environment were set in other fonts.
+    BOOL reusable = previousLayout.document == self && ATRTextEnvironmentEqual(previousLayout.environment, environment);
+    const atr::Layout *previous = reusable ? &previousLayout.engineLayout : nullptr;
+    auto fonts = [self fontTableForEnvironment:environment];
+    auto layout = atr::computeLayout(*_document, _resolved, *fonts, engineContainer, previous);
     return [[ATRTextLayout alloc] initWithLayout:std::move(layout)
                                         document:self
                                        container:container
+                                     environment:environment
                                  truncationToken:truncationToken
                           attachmentContentSizes:attachmentContentSizes];
 }
@@ -224,6 +312,49 @@ std::u16string makeUTF16(NSString *string) {
                                    length:text.size()];
 }
 
+- (NSString *)fontTableDumpForEnvironment:(ATRTextEnvironment)environment {
+    auto table = [self fontTableForEnvironment:environment];
+    auto describe = [](CTFontRef font) {
+        auto name = atr::CFRef<CFStringRef>::adopt(CTFontCopyPostScriptName(font));
+        std::string result = [(__bridge NSString *)name.get() UTF8String];
+        result += " " + atr::formatNumber(CTFontGetSize(font));
+        auto variation = atr::CFRef<CFDictionaryRef>::adopt(CTFontCopyVariation(font));
+        std::vector<std::pair<uint32_t, double>> axes;
+
+        if (variation) {
+            CFIndex count = CFDictionaryGetCount(variation.get());
+            std::vector<const void *> keys(count);
+            std::vector<const void *> values(count);
+            CFDictionaryGetKeysAndValues(variation.get(), keys.data(), values.data());
+
+            for (CFIndex index = 0; index < count; ++index) {
+                int64_t tag = 0;
+                double value = 0;
+                CFNumberGetValue(static_cast<CFNumberRef>(keys[index]), kCFNumberSInt64Type, &tag);
+                CFNumberGetValue(static_cast<CFNumberRef>(values[index]), kCFNumberDoubleType, &value);
+                axes.push_back({uint32_t(tag), value});
+            }
+        }
+
+        std::sort(axes.begin(), axes.end());
+
+        for (const auto &[tag, value] : axes) {
+            char code[5] = {char(tag >> 24), char(tag >> 16), char(tag >> 8), char(tag), 0};
+            result += std::string(" ") + code + "=" + atr::formatNumber(value);
+        }
+
+        return result;
+    };
+
+    std::string output = "default = " + describe(table->defaultFont.get());
+
+    for (size_t index = 0; index < table->fonts.size(); ++index) {
+        output += "\nf" + std::to_string(index) + " = " + describe(table->fonts[index].get());
+    }
+
+    return [[NSString alloc] initWithBytes:output.data() length:output.size() encoding:NSUTF8StringEncoding];
+}
+
 - (NSString *)resolvedDump {
     std::string output = _resolved.dump();
     return [[NSString alloc] initWithBytes:output.data()
@@ -235,10 +366,8 @@ std::u16string makeUTF16(NSString *string) {
     std::string output = _document->dump();
     output += "\n---";
 
-    for (NSUInteger index = 0; index < _fonts.count; ++index) {
-        ATRPlatformFont *font = _fonts[index];
-        output += "\nf" + std::to_string(index) + " = " + font.fontName.UTF8String + " "
-            + atr::formatNumber(font.pointSize);
+    for (NSUInteger index = 0; index < _fontSpecs.count; ++index) {
+        output += "\nf" + std::to_string(index) + " = " + _fontSpecs[index].dumpDescription.UTF8String;
     }
 
     for (NSUInteger index = 0; index < _colors.count; ++index) {

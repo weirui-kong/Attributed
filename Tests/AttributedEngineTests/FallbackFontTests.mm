@@ -93,10 +93,10 @@ CTFontRef runFont(const atr::LineRun &run) {
     auto thai = makeString(u"สวัสดี");
     auto arabic = makeString(u"مرحبا");
 
-    CTFontRef first = cache.fallback(0, base.get(), thai.get(), CFRangeMake(0, 1));
-    CTFontRef again = cache.fallback(0, base.get(), thai.get(), CFRangeMake(2, 1));
-    CTFontRef otherScript = cache.fallback(0, base.get(), arabic.get(), CFRangeMake(0, 1));
-    CTFontRef otherDeclared = cache.fallback(1, base.get(), thai.get(), CFRangeMake(0, 1));
+    CTFontRef first = cache.fallback(0, base.get(), nullptr, thai.get(), CFRangeMake(0, 1));
+    CTFontRef again = cache.fallback(0, base.get(), nullptr, thai.get(), CFRangeMake(2, 1));
+    CTFontRef otherScript = cache.fallback(0, base.get(), nullptr, arabic.get(), CFRangeMake(0, 1));
+    CTFontRef otherDeclared = cache.fallback(1, base.get(), nullptr, thai.get(), CFRangeMake(0, 1));
 
     XCTAssertEqual(first, again);
     XCTAssertNotEqual(first, otherScript);
@@ -114,7 +114,7 @@ CTFontRef runFont(const atr::LineRun &run) {
 
     for (size_t index = 0; index < results.size(); ++index) {
         threads.emplace_back([&, index] {
-            results[index] = cache.fallback(0, base.get(), thai.get(), CFRangeMake(0, 1));
+            results[index] = cache.fallback(0, base.get(), nullptr, thai.get(), CFRangeMake(0, 1));
         });
     }
 

@@ -7,6 +7,7 @@
 #include <functional>
 #include <map>
 #include <set>
+#include <tuple>
 #include <unordered_map>
 
 #include "../document/DumpSupport.hpp"
@@ -14,7 +15,7 @@
 namespace atr {
 
 bool ResolvedTextStyle::operator==(const ResolvedTextStyle &other) const {
-    return font == other.font && foreground == other.foreground
+    return font == other.font && tracking == other.tracking && foreground == other.foreground
         && backgroundColor == other.backgroundColor && kern == other.kern
         && baselineOffset == other.baselineOffset && underline == other.underline
         && underlineFill == other.underlineFill && interactionSet == other.interactionSet;
@@ -30,6 +31,7 @@ struct ResolvedTextStyleHash {
     size_t operator()(const ResolvedTextStyle &style) const {
         size_t seed = 0;
         combine(seed, style.font);
+        combine(seed, style.tracking);
         combine(seed, static_cast<int>(style.foreground.kind));
         combine(seed, style.foreground.index);
         combine(seed, style.backgroundColor.value_or(-1));
@@ -46,6 +48,22 @@ TextStyle merged(const TextStyle &parent, const TextStyle &child) {
 
     if (child.font) {
         result.font = child.font;
+    }
+
+    if (child.fontWeight) {
+        result.fontWeight = child.fontWeight;
+    }
+
+    if (child.fontWidth) {
+        result.fontWidth = child.fontWidth;
+    }
+
+    if (child.fontSize) {
+        result.fontSize = child.fontSize;
+    }
+
+    if (child.tracking) {
+        result.tracking = child.tracking;
     }
 
     if (child.foreground) {
@@ -139,6 +157,22 @@ public:
     explicit Resolver(const Document &document) : document_(document) {}
 
     ResolvedDocument run() {
+        int32_t specCount = 0;
+        auto count = [&](const TextStyle &style) {
+            if (style.font) {
+                specCount = std::max(specCount, *style.font + 1);
+            }
+        };
+        count(document_.baseTextStyle());
+
+        for (const TextStyle &style : document_.textStyles()) {
+            count(style);
+        }
+
+        for (int32_t spec = 0; spec < specCount; ++spec) {
+            result_.fonts.push_back({spec, std::nullopt, std::nullopt, std::nullopt});
+        }
+
         textStack_.push_back(document_.baseTextStyle());
         interactionStack_.push_back(kNoInteraction);
         result_.interactionRanges.resize(document_.interactions().size());
@@ -177,6 +211,7 @@ private:
     std::vector<TextStyle> textStack_;
     std::vector<uint32_t> interactionStack_;
     std::map<std::vector<uint32_t>, uint32_t> setIndices_;
+    std::map<std::tuple<int32_t, std::optional<double>, std::optional<double>, std::optional<double>>, int32_t> refinedFonts_;
     ResolvedParagraph *paragraph_ = nullptr;
     ParagraphStyle paragraphStyle_;
     // Document text offsets: where the current paragraph starts, and where
@@ -304,7 +339,8 @@ private:
     uint32_t currentStyle() {
         const TextStyle &style = textStack_.back();
         ResolvedTextStyle resolved;
-        resolved.font = style.font.value_or(kDefaultFont);
+        resolved.font = fontIndex(style);
+        resolved.tracking = style.tracking.value_or(0);
         resolved.foreground = style.foreground.value_or(Fill{});
         resolved.backgroundColor = style.backgroundColor;
         resolved.kern = style.kern.value_or(0);
@@ -324,6 +360,25 @@ private:
         auto index = static_cast<uint32_t>(result_.styles.size());
         result_.styles.push_back(resolved);
         styleIndices_.emplace(resolved, index);
+        return index;
+    }
+
+    int32_t fontIndex(const TextStyle &style) {
+        ResolvedFont font{style.font.value_or(kDefaultFont), style.fontWeight, style.fontWidth, style.fontSize};
+
+        if (!font.hasRefinements()) {
+            return font.spec;
+        }
+
+        auto key = std::make_tuple(font.spec, font.weight, font.width, font.size);
+
+        if (auto found = refinedFonts_.find(key); found != refinedFonts_.end()) {
+            return found->second;
+        }
+
+        auto index = static_cast<int32_t>(result_.fonts.size());
+        result_.fonts.push_back(font);
+        refinedFonts_.emplace(key, index);
         return index;
     }
 };
@@ -380,6 +435,10 @@ std::string ResolvedDocument::dump() const {
         std::string fields = style.font == kDefaultFont
             ? "font=default"
             : "font=f" + std::to_string(style.font);
+        if (style.tracking != 0) {
+            appendField(fields, "tracking=" + formatNumber(style.tracking));
+        }
+
         appendField(fields, "fg=" + describe(style.foreground));
 
         if (style.backgroundColor) {
@@ -410,6 +469,30 @@ std::string ResolvedDocument::dump() const {
         }
 
         output += (index == 0 ? "s" : "\ns") + std::to_string(index) + " = " + fields;
+    }
+
+    for (size_t index = 0; index < fonts.size(); ++index) {
+        const auto &font = fonts[index];
+
+        if (!font.hasRefinements()) {
+            continue;
+        }
+
+        std::string fields = font.spec == kDefaultFont ? "spec=default" : "spec=f" + std::to_string(font.spec);
+
+        if (font.weight) {
+            appendField(fields, "weight=" + formatNumber(*font.weight));
+        }
+
+        if (font.width) {
+            appendField(fields, "width=" + formatNumber(*font.width));
+        }
+
+        if (font.size) {
+            appendField(fields, "size=" + formatNumber(*font.size));
+        }
+
+        output += "\nf" + std::to_string(index) + " = " + fields;
     }
 
     for (size_t index = 0; index < paragraphs.size(); ++index) {

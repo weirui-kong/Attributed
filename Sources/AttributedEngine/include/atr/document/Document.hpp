@@ -55,8 +55,17 @@ struct Underline {
 // Resource fields are indices into the facade's resource tables. An empty
 // optional inherits the value from the enclosing scope. An underline without
 // a fill after inheritance uses the foreground fill.
+//
+// `font` is a font spec. `fontWeight` (OpenType wght), `fontWidth` (wdth,
+// percent), and `fontSize` (points) refine the inherited spec and inherit
+// one by one, so a child can change only the weight.
 struct TextStyle {
     std::optional<int32_t> font;
+    std::optional<double> fontWeight;
+    std::optional<double> fontWidth;
+    std::optional<double> fontSize;
+    // CoreText tracking, in points.
+    std::optional<double> tracking;
     std::optional<Fill> foreground;
     std::optional<int32_t> backgroundColor;
     std::optional<double> kern;

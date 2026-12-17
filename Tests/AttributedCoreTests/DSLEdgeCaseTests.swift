@@ -50,7 +50,7 @@ final class DSLEdgeCaseTests: XCTestCase {
         // The replaced font and color are never registered.
         XCTAssertEqual(document.fontCount, 1)
         XCTAssertEqual(document.colorCount, 1)
-        XCTAssertEqual(document.font(Attributed.IR.FontRef(index: 0)).pointSize, 20)
+        XCTAssertEqual(document.font(Attributed.IR.FontRef(index: 0))?.pointSize, 20)
     }
 
     func testParagraphTextModifiersStyleTheWholeParagraph() {

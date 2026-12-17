@@ -231,7 +231,7 @@
     ATRDocument *document = [builder finish];
     XCTAssertEqual(document.fontCount, 3u);
     XCTAssertEqual(document.colorCount, 3u);
-    XCTAssertEqualObjects([document fontAtIndex:1], [ATRPlatformFont systemFontOfSize:15]);
+    XCTAssertEqualObjects([document fontSpecAtIndex:1].font, [ATRPlatformFont systemFontOfSize:15]);
 }
 
 - (void)testGradientsDifferByEveryField {

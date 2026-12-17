@@ -21,6 +21,10 @@
 - (nonnull instancetype)init NS_UNAVAILABLE;
 + (nonnull instancetype)new NS_UNAVAILABLE;
 
+// The same appearance, images, and options for another layout, for example
+// one frame of an animation. Main thread, like the initializer.
+- (nonnull ATRRenderSnapshot *)snapshotWithLayout:(nonnull ATRTextLayout *)layout;
+
 // `context` must use layout coordinates: top-left origin, y downward.
 - (void)drawInContext:(nonnull CGContextRef)context rect:(CGRect)rect;
 

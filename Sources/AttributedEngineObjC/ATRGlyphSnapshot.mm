@@ -28,6 +28,7 @@
     }
 
     _scale = scale > 0 ? scale : 1;
+    _renderSnapshot = snapshot;
     CGRect extent = bounds;
 
     if (snapshot) {

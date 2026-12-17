@@ -14,6 +14,7 @@ These documents double as the project's working memory. Update them in the same 
 | [DSL](design/dsl.md) | Nodes and modifiers: text, interactions, images, gradients |
 | [Layout and rendering](design/layout-and-rendering.md) | Width-based immutable layout, off-main computation, drawing, viewport tiling, gradients across tiles |
 | [Text geometry](design/text-geometry.md) | Public position and rect queries on a layout; the base for text selection |
+| [Typography](design/typography.md) | Font axes, fallback fonts, Dynamic Type as a layout input, baselines, fitting, style animation, `FittingTextView` |
 | [Roadmap](design/roadmap.md) | Phases and progress checklist |
 | [Decisions](design/decisions.md) | Decision log and open questions |
 
