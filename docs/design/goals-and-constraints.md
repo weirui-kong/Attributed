@@ -31,4 +31,4 @@ From [`AGENTS.md`](../../AGENTS.md):
 ## Git conventions
 
 - Commit messages start with a `type: summary` line matching the existing history, optionally followed by a blank line and a short body. Never add `Co-Authored-By` or any other AI attribution.
-- Commit or push only when asked.
+- Changes that have passed code review are committed to local `main` in order by a dedicated commit session, without asking again. Pushing, tagging, creating branches and opening pull requests each need explicit approval at the time. Never force-push; if a push is rejected, stop and resolve the divergence without rewriting remote history.
