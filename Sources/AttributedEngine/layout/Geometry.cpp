@@ -107,15 +107,17 @@ bool TextGeometry::endsParagraph(size_t line) const {
         && (line + 1 == lines.size() || lines[line + 1].paragraph != lines[line].paragraph);
 }
 
-size_t TextGeometry::paragraphContaining(uint32_t offset) const {
-    const auto &paragraphs = resolved_.paragraphs;
-    auto found = std::upper_bound(
-        paragraphs.begin(),
-        paragraphs.end(),
-        offset,
-        [](uint32_t value, const ResolvedParagraph &paragraph) { return value < paragraph.start; }
-    );
-    return found == paragraphs.begin() ? 0 : static_cast<size_t>(found - paragraphs.begin() - 1);
+TextRange TextGeometry::clusterAt(uint32_t offset) const {
+    const ResolvedParagraph &paragraph = resolved_.paragraphs[resolved_.paragraphContaining(offset)];
+    uint32_t local = offset - paragraph.start;
+
+    if (local >= paragraph.text.size()) {
+        return {offset, 1};
+    }
+
+    auto string = makeString(paragraph.text);
+    CFRange cluster = CFStringGetRangeOfComposedCharactersAtIndex(string.get(), local);
+    return {paragraph.start + static_cast<uint32_t>(cluster.location), static_cast<uint32_t>(cluster.length)};
 }
 
 std::optional<size_t> TextGeometry::lineAtY(double y) const {
@@ -462,7 +464,7 @@ std::optional<TextRange> TextGeometry::rangeEnclosing(uint32_t offset, Granulari
         return std::nullopt;
     }
 
-    const ResolvedParagraph &paragraph = resolved_.paragraphs[paragraphContaining(offset)];
+    const ResolvedParagraph &paragraph = resolved_.paragraphs[resolved_.paragraphContaining(offset)];
     auto length = static_cast<uint32_t>(paragraph.text.size());
     uint32_t local = offset - paragraph.start;
     bool atSeparator = local == length;
@@ -475,16 +477,7 @@ std::optional<TextRange> TextGeometry::rangeEnclosing(uint32_t offset, Granulari
         return line ? std::optional<TextRange>(lineRange(*line)) : std::nullopt;
     }
     case Granularity::Character: {
-        if (atSeparator) {
-            return offset < textLength() ? std::optional<TextRange>(TextRange{offset, 1}) : std::nullopt;
-        }
-
-        auto string = makeString(paragraph.text);
-        CFRange cluster = CFStringGetRangeOfComposedCharactersAtIndex(string.get(), local);
-        return TextRange{
-            paragraph.start + static_cast<uint32_t>(cluster.location),
-            static_cast<uint32_t>(cluster.length),
-        };
+        return offset < textLength() ? std::optional<TextRange>(clusterAt(offset)) : std::nullopt;
     }
     case Granularity::Word:
     case Granularity::Sentence: {
@@ -515,6 +508,138 @@ std::optional<TextRange> TextGeometry::rangeEnclosing(uint32_t offset, Granulari
     }
 
     return std::nullopt;
+}
+
+bool TextGeometry::isWord(uint32_t offset) const {
+    std::optional<TextRange> range = rangeEnclosing(offset, Granularity::Word);
+
+    if (!range) {
+        return false;
+    }
+
+    static const CFCharacterSetRef punctuation = CFCharacterSetGetPredefined(kCFCharacterSetPunctuation);
+    static const CFCharacterSetRef whitespace = CFCharacterSetGetPredefined(kCFCharacterSetWhitespaceAndNewline);
+    std::u16string text = resolved_.text(range->location, range->length);
+
+    for (size_t index = 0; index < text.size(); ++index) {
+        UTF32Char scalar = text[index];
+
+        if (scalar >= 0xD800 && scalar <= 0xDBFF && index + 1 < text.size()) {
+            scalar = CFStringGetLongCharacterForSurrogatePair(text[index], text[index + 1]);
+            ++index;
+        }
+
+        if (!CFCharacterSetIsLongCharacterMember(punctuation, scalar)
+            && !CFCharacterSetIsLongCharacterMember(whitespace, scalar)) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+WritingDirection TextGeometry::writingDirection(uint32_t offset) const {
+    return resolved_.paragraphs.empty()
+        ? WritingDirection::LeftToRight
+        : resolved_.paragraphs[resolved_.paragraphContaining(offset)].style.direction;
+}
+
+TextRange TextGeometry::selectableRange(TextRange range) const {
+    uint32_t visibleEnd = visibleRange().end();
+    uint32_t start = std::min(range.location, visibleEnd);
+    uint32_t end = std::min(range.end(), visibleEnd);
+
+    if (start >= end) {
+        return {start, 0};
+    }
+
+    const auto &overrides = resolved_.copyRanges;
+
+    // A cluster can reach into an override and an override can cut one, so
+    // widening goes on until neither moves an end.
+    while (true) {
+        uint32_t oldStart = start;
+        uint32_t oldEnd = end;
+        start = std::min(start, clusterAt(start).location);
+        end = std::max(end, clusterAt(end - 1).end());
+
+        // The first override that ends after the start, and the last one
+        // that starts before the end.
+        auto first = std::upper_bound(overrides.begin(), overrides.end(), start, [](uint32_t value, const CopyRange &range) {
+            return value < range.end();
+        });
+        auto last = std::lower_bound(overrides.begin(), overrides.end(), end, [](const CopyRange &range, uint32_t value) {
+            return range.location < value;
+        });
+
+        if (first < last) {
+            start = std::min(start, first->location);
+            end = std::max(end, std::prev(last)->end());
+        }
+
+        end = std::min(end, visibleEnd);
+
+        if (start == oldStart && end == oldEnd) {
+            return {start, end - start};
+        }
+    }
+}
+
+std::u16string TextGeometry::copyText(TextRange range) const {
+    range = selectableRange(range);
+    std::u16string result;
+    // Whether `result` ends with a separator of the document.
+    bool endsWithSeparator = false;
+    uint32_t location = range.location;
+    uint32_t end = range.end();
+
+    auto appendOwnText = [&](uint32_t limit) {
+        if (location >= limit) {
+            return;
+        }
+
+        std::u16string text = resolved_.text(location, limit - location);
+        std::erase(text, kAttachmentCharacter);
+        result += text;
+        const ResolvedParagraph &last = resolved_.paragraphs[resolved_.paragraphContaining(limit - 1)];
+        endsWithSeparator = limit - 1 == last.start + last.text.size();
+        location = limit;
+    };
+
+    const auto &overrides = resolved_.copyRanges;
+    auto next = std::upper_bound(overrides.begin(), overrides.end(), location, [](uint32_t value, const CopyRange &range) {
+        return value < range.end();
+    });
+
+    for (; next != overrides.end() && next->location < end; ++next) {
+        appendOwnText(next->location);
+        location = std::min(next->end(), end);
+
+        if (!next->text.empty()) {
+            result += next->text;
+            endsWithSeparator = false;
+            continue;
+        }
+
+        // Whole paragraphs that copy as nothing leave no blank line: one of
+        // the separators around them goes too.
+        const ResolvedParagraph &first = resolved_.paragraphs[resolved_.paragraphContaining(next->location)];
+        const ResolvedParagraph &last = resolved_.paragraphs[resolved_.paragraphContaining(next->end())];
+
+        if (first.start != next->location || last.start + last.text.size() != next->end()) {
+            continue;
+        }
+
+        if (location < end) {
+            location += 1;
+        } else if (endsWithSeparator) {
+            result.pop_back();
+            endsWithSeparator = false;
+        }
+    }
+
+    appendOwnText(end);
+    return result;
 }
 
 } // namespace atr

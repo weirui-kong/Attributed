@@ -95,6 +95,17 @@ public:
     // Nil past the end of the text, and for word, sentence, or character
     // at the end of the text; a separator is its own character.
     std::optional<TextRange> rangeEnclosing(uint32_t offset, Granularity granularity) const;
+    // Whether the word unit at `offset` holds anything besides whitespace
+    // and punctuation.
+    bool isWord(uint32_t offset) const;
+    WritingDirection writingDirection(uint32_t offset) const;
+
+    // `range` within the visible text, widened to grapheme clusters and to
+    // whole overrides of copied text. An empty range stays empty.
+    TextRange selectableRange(TextRange range) const;
+    // What copying `range`, widened by selectableRange(), yields. Overrides
+    // replace their text, and attachments without one are left out.
+    std::u16string copyText(TextRange range) const;
 
 private:
     const ResolvedDocument &resolved_;
@@ -105,7 +116,8 @@ private:
     bool endsParagraph(size_t line) const;
     // Keeps geometry inside a finite container.
     double clampX(double x) const;
-    size_t paragraphContaining(uint32_t offset) const;
+    // The grapheme cluster at `offset`; a separator is its own.
+    TextRange clusterAt(uint32_t offset) const;
     TextPosition positionInLine(size_t line, double x) const;
     double caretX(size_t line, uint32_t local, Affinity affinity) const;
 };

@@ -7,6 +7,7 @@
 #import "ATRHitViewManager.h"
 #import "ATRRenderSnapshot.h"
 #import "ATRScrollObserver.h"
+#import "ATRTextSelectionView.h"
 #import "ATRTileController.h"
 
 #include <cmath>
@@ -52,6 +53,11 @@ CGSize ceilSize(CGSize size) {
 
 @interface ATRTextDisplayView () <ATRHitViewDelegate>
 @end
+
+#if !TARGET_OS_OSX
+@interface ATRTextDisplayView () <ATRTextSelectionViewDelegate>
+@end
+#endif
 
 // Assembles the pieces of a text view: layout for the current width, a
 // render snapshot, the tile controller that draws it, the scroll observer
@@ -216,6 +222,9 @@ CGSize ceilSize(CGSize size) {
         return;
     }
 
+#if !TARGET_OS_OSX
+    BOOL keepsSelection = _selectionView && _document && document && [document hasSameTextAsDocument:_document];
+#endif
     _document = document;
 
     if (!keepsAttachments) {
@@ -226,6 +235,13 @@ CGSize ceilSize(CGSize size) {
 
     [self invalidateLayout];
     _preparedLayout = prepared;
+
+#if !TARGET_OS_OSX
+    // With the same characters the selection still means the same text.
+    if (!keepsSelection) {
+        [_selectionView removeSelectionAndLayout];
+    }
+#endif
 }
 
 - (void)setMaximumNumberOfLines:(NSUInteger)maximumNumberOfLines {
@@ -261,6 +277,9 @@ CGSize ceilSize(CGSize size) {
     _viewportRenderingEnabled = viewportRenderingEnabled;
     [self endTransition:ATRTextTransitionOutcomeInterrupted];
     [_tiles removeAllLayers];
+#if !TARGET_OS_OSX
+    _selectionView.limitsRectsToVisibleRegion = viewportRenderingEnabled;
+#endif
     [self updateScrollViewObservation];
     [self setNeedsLayoutPass];
 }
@@ -497,6 +516,10 @@ CGSize ceilSize(CGSize size) {
         return;
     }
 
+#if !TARGET_OS_OSX
+    _selectionView.frame = self.bounds;
+#endif
+
     if (!_layoutValid || _textLayout.container.width != width) {
         // Applying a layout is always synchronous, so the view never shows
         // or reports a layout for other inputs. Laying out ahead of time
@@ -507,6 +530,11 @@ CGSize ceilSize(CGSize size) {
 
     [self updateRendering];
     [self updateTransitionAfterLayout];
+#if !TARGET_OS_OSX
+    // Last, because it can report a change of selection, and whoever hears of
+    // it may change the text.
+    _selectionView.layout = _textLayout;
+#endif
 }
 
 - (void)installLayout:(ATRTextLayout *)layout {
@@ -584,6 +612,10 @@ CGSize ceilSize(CGSize size) {
 
     [_hitViews updateVisibleRect:[self hitViewRect]];
 
+#if !TARGET_OS_OSX
+    [_selectionView updateVisibleRegion];
+#endif
+
     if (_viewportRenderingEnabled) {
         [_tiles renderTilesInBounds:self.bounds
                       visibleRegion:[_scrollObserver visibleRegionOfView:self]
@@ -633,6 +665,10 @@ CGSize ceilSize(CGSize size) {
                }]) {
             _transitionEffect = effect;
             _tiles.hidden = YES;
+#if !TARGET_OS_OSX
+            // The glyphs on their way are not where the layout has them.
+            _selectionView.suspended = YES;
+#endif
         }
     }
 
@@ -712,6 +748,9 @@ CGSize ceilSize(CGSize size) {
     _transitionGeneration += 1;
     [effect cancel];
     _tiles.hidden = NO;
+#if !TARGET_OS_OSX
+    _selectionView.suspended = NO;
+#endif
 
     if (completion) {
         completion(outcome);
@@ -791,6 +830,87 @@ CGSize ceilSize(CGSize size) {
 - (ATRPlatformView *)observedScrollView {
     return _scrollObserver.scrollView;
 }
+
+#pragma mark - Selection
+
+#if !TARGET_OS_OSX
+- (void)setSelectable:(BOOL)selectable {
+    if (_selectable == selectable) {
+        return;
+    }
+
+    _selectable = selectable;
+
+    if (!selectable) {
+        ATRTextSelectionView *selectionView = _selectionView;
+        [selectionView resignFirstResponder];
+        [selectionView removeSelectionAndLayout];
+        [selectionView removeFromSuperview];
+        _selectionView = nil;
+        return;
+    }
+
+    _selectionView = [[ATRTextSelectionView alloc] initWithFrame:self.bounds];
+    _selectionView.selectionDelegate = self;
+    _selectionView.limitsRectsToVisibleRegion = _viewportRenderingEnabled;
+    _selectionView.suspended = _transitionEffect != nil;
+    _selectionView.layout = self.textLayout;
+    // Below the hit views, so interactive text keeps its touches.
+    [self insertSubview:_selectionView atIndex:0];
+}
+
+- (NSRange)selectedRange {
+    return _selectionView ? _selectionView.selectedRange : NSMakeRange(NSNotFound, 0);
+}
+
+- (void)setSelectedRange:(NSRange)selectedRange {
+    if (!_selectionView || !_document) {
+        return;
+    }
+
+    // The layout that comes next tells what is visible, so it is made now
+    // and kept for the layout pass.
+    if (!_layoutValid) {
+        if (ATRTextLayout *layout = [self layoutFittingWidth:self.bounds.size.width]) {
+            _selectionView.layout = layout;
+        }
+    }
+
+    if (selectedRange.location != NSNotFound) {
+        selectedRange = NSIntersectionRange(selectedRange, NSMakeRange(0, _document.textLength));
+    }
+
+    _selectionView.selectedRange = selectedRange;
+}
+
+- (void)selectionViewDidChangeSelection:(ATRTextSelectionView *)selectionView {
+    if (_selectionDidChangeHandler) {
+        _selectionDidChangeHandler();
+    }
+}
+
+- (UIMenu *)selectionView:(ATRTextSelectionView *)selectionView
+         editMenuForRange:(NSRange)range
+         suggestedActions:(NSArray<UIMenuElement *> *)suggestedActions {
+    return _editMenuHandler ? _editMenuHandler(range, suggestedActions) : nil;
+}
+
+- (BOOL)isSelectionHandleAtPoint:(CGPoint)point {
+    return _selectionView && [_selectionView isHandleAtPoint:[self convertPoint:point toView:_selectionView]];
+}
+
+- (BOOL)pointInside:(CGPoint)point withEvent:(UIEvent *)event {
+    return [super pointInside:point withEvent:event] || [self isSelectionHandleAtPoint:point];
+}
+
+- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
+    UIView *view = [super hitTest:point withEvent:event];
+    // A handle can lie over interactive text and then comes first.
+    return view && [self isSelectionHandleAtPoint:point]
+        ? [_selectionView hitTest:[self convertPoint:point toView:_selectionView] withEvent:event]
+        : view;
+}
+#endif
 
 #pragma mark - Gestures
 

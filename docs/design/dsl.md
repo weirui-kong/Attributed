@@ -98,6 +98,16 @@ Every recognized interaction reaches `TextViewDelegate.textView(_:didRecognize:)
 - A closure interaction runs its closure first, and then the delegate is called.
 - When the value is a `URL`, the view asks `textView(_:shouldOpen:event:)` (default `true`) and opens the URL with the system.
 
+## Copied text
+
+```swift
+Image(.resolved(star), size: .fixed(width: 16, height: 16)).copyText(":star:")
+Text("¥1,299.00").copyText("1299")
+Paragraph { ... }.copyText("")                          // copies nothing
+```
+
+`copyText(_:)` works on any inline or block node and sets what the node copies as in place of its own text. It wraps the node in `Attributed.CopyText` (alias `ATRCopyText`), so it goes after `Text`'s own modifiers and in any order with `onTap` and `onLongPress`. The outermost override wins, and the node is selected as a whole. Without one, `Image` and `Spacer` copy as nothing. `TextLayout.copyText(in:)` returns the result without a view. Rules and examples: [text-selection.md](text-selection.md#overriding-copied-text).
+
 ## Images
 
 ```swift

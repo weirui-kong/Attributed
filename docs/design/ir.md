@@ -29,6 +29,7 @@ std::vector<ParagraphStyle> paragraphStyles;
 std::vector<Gradient> gradients;   // deduplicated
 std::vector<Gesture> interactions; // index = InteractionID
 std::vector<AttachmentDescriptor> attachments;   // index = AttachmentID
+std::vector<std::u16string> copyTexts;           // one per PushCopyText
 ```
 
 | Op kind | `first` | `second` |
@@ -36,7 +37,8 @@ std::vector<AttachmentDescriptor> attachments;   // index = AttachmentID
 | `BeginParagraph` | paragraph style index | text style index |
 | `EndParagraph` | — | — |
 | `PushSpan` | text style index | interaction ID or `kNoInteraction` |
-| `PopSpan` | — | — |
+| `PushCopyText` | copy text index | — |
+| `PopSpan` (closes either) | — | — |
 | `Text` | UTF-16 offset in the text pool | UTF-16 length |
 | `Attachment` | attachment ID | — |
 
@@ -54,6 +56,7 @@ Why a flat op stream instead of a tree: it expresses arbitrary nesting without c
 6. With nested interactions, the innermost one per gesture key wins (see [dsl.md](dsl.md)).
 7. Empty strings emit no `Text` op. A Swift `Text` with no style and no link emits no span.
 8. Paragraph separators are not part of the IR.
+9. A copy text scope follows the rules of spans. The outermost one wins; `atr::resolve` turns them into sorted, disjoint `copyRanges`, and they never affect runs or layout.
 
 Swift's closure-based builder already keeps begin/end paired. The engine rules catch custom nodes that misuse the builder.
 
@@ -103,6 +106,7 @@ c0 = <platform description>
 
 - Text is quoted. `\` `"` `\n` `\r` `\t` are escaped, and other control characters print as `\u{X}`. Unpaired surrogates become U+FFFD.
 - Numbers use the shortest round-trip form; integral values have no fraction.
+- A copy text scope prints as `COPY "<text>"` … `END`.
 - Spacers print as `ATTACH a<n> spacer width=<w> height=<h|inferred>`.
 - Interactions print after gradients as `i<n> = tap(<count>)` or `i<n> = longPress(<seconds>)`.
 - Fills print as `c<n>` (color) or `g<n>` (gradient), for example `fg=g0` or `underlineFill=c2`. Underlines print as `underline=<lines>,<pattern>[,<thickness>][,radius=<r>|,capsule]`, for example `underline=single,dash,2` or `underline=single,dot,capsule`.

@@ -129,11 +129,12 @@ struct Gesture {
     }
 };
 
-enum class OpKind : uint8_t { BeginParagraph, EndParagraph, PushSpan, PopSpan, Text, Attachment };
+enum class OpKind : uint8_t { BeginParagraph, EndParagraph, PushSpan, PushCopyText, PopSpan, Text, Attachment };
 
 // Operand meaning by kind:
 //   BeginParagraph: paragraph style index, text style index
 //   PushSpan:       text style index, interaction id or kNoInteraction
+//   PushCopyText:   copy text index; closed by PopSpan
 //   Text:           UTF-16 offset and length in the text pool
 //   Attachment:     attachment id
 struct Op {
@@ -156,6 +157,8 @@ public:
     // Indexed by interaction ID.
     const std::vector<Gesture> &interactions() const { return interactions_; }
     const std::vector<AttachmentDescriptor> &attachments() const { return attachments_; }
+    // What the content of each PushCopyText scope copies as.
+    const std::vector<std::u16string> &copyTexts() const { return copyTexts_; }
 
     // Stable text form of the ops and gradients, used by snapshot tests.
     std::string dump() const;
@@ -172,6 +175,7 @@ private:
     std::vector<Gradient> gradients_;
     std::vector<Gesture> interactions_;
     std::vector<AttachmentDescriptor> attachments_;
+    std::vector<std::u16string> copyTexts_;
 };
 
 enum class BuildStatus : uint8_t {
@@ -197,6 +201,8 @@ public:
     BuildStatus beginParagraph(const ParagraphStyle &paragraphStyle, const TextStyle &textStyle);
     BuildStatus endParagraph();
     BuildStatus pushSpan(const TextStyle &textStyle, uint32_t interaction);
+    // Like a span without a style; closed by popSpan.
+    BuildStatus pushCopyText(std::u16string text);
     BuildStatus popSpan();
     BuildStatus appendText(const char16_t *_Nonnull characters, size_t length);
     BuildStatus appendAttachment(const AttachmentDescriptor &descriptor, uint32_t &outID);

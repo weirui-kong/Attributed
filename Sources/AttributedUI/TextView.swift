@@ -24,6 +24,22 @@ protocol TextViewDelegate: AnyObject {
     // Whether an interaction whose value is a URL, such as `.link(_:)`, opens
     // it with the system. Defaults to true.
     func textView(_ textView: TextView, shouldOpen url: URL, event: InteractionEvent) -> Bool
+
+    #if canImport(UIKit)
+    // Called once after each change of `selectedRange`, whether by the user,
+    // from code, or because of new text or a new layout. While a handle is
+    // dragged, the range changes once, when the finger lifts.
+    func textViewDidChangeSelection(_ textView: TextView)
+    // The menu for the selection. Add items by returning
+    // `UIMenu(children: suggestedActions + ...)`; nil, the default, shows the
+    // system's menu.
+    @available(iOS 16.0, *)
+    func textView(
+        _ textView: TextView,
+        editMenuForTextIn range: NSRange,
+        suggestedActions: [UIMenuElement]
+    ) -> UIMenu?
+    #endif
 }
 }
 
@@ -37,6 +53,19 @@ public extension Attributed.TextViewDelegate {
     ) -> Bool {
         true
     }
+
+    #if canImport(UIKit)
+    func textViewDidChangeSelection(_ textView: Attributed.TextView) {}
+
+    @available(iOS 16.0, *)
+    func textView(
+        _ textView: Attributed.TextView,
+        editMenuForTextIn range: NSRange,
+        suggestedActions: [UIMenuElement]
+    ) -> UIMenu? {
+        nil
+    }
+    #endif
 }
 
 public extension Attributed {
@@ -58,6 +87,10 @@ final class TextView: PlatformView {
     // Set once Auto Layout asks for a baseline, so views never aligned by
     // one skip the extra measuring.
     private var baselinesInUse = false
+    // While text is replaced, a change of selection is reported at the end,
+    // when the view is consistent and the delegate may set text again.
+    private var isReplacingText = false
+    private var selectionChangedWhileReplacing = false
     #endif
     private var lowered: IR.LoweredText?
     // The pair shown by `setText(_:progress:)`, until text is set otherwise.
@@ -197,6 +230,8 @@ final class TextView: PlatformView {
         let isSamePair = shownInterpolation.map {
             $0.fromLowered.document.engine === from.document.engine && $0.toLowered.document.engine === to.document.engine
         } ?? false
+        beginReplacingText()
+        defer { endReplacingText() }
         let interpolated = display.setDocumentInterpolatingFrom(
             from.document.engine,
             to: to.document.engine,
@@ -282,6 +317,11 @@ final class TextView: PlatformView {
     public override var forLastBaselineLayout: UIView {
         useBaselines()
         return lastBaselineView
+    }
+
+    // A selection handle at the edge of the text reaches out of the bounds.
+    public override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        super.point(inside: point, with: event) || display.isSelectionHandle(at: convert(point, to: display))
     }
 
     private func useBaselines() {
@@ -373,6 +413,20 @@ final class TextView: PlatformView {
         }
 
         #if canImport(UIKit)
+        display.selectionDidChangeHandler = { [weak self] in
+            MainActor.assumeIsolated {
+                self?.selectionDidChange()
+            }
+        }
+        display.editMenuHandler = { [weak self] range, suggestedActions in
+            MainActor.assumeIsolated {
+                guard let self, #available(iOS 16.0, *) else {
+                    return nil
+                }
+
+                return self.delegate?.textView(self, editMenuForTextIn: range, suggestedActions: suggestedActions)
+            }
+        }
         isAccessibilityElement = true
         accessibilityTraits = .staticText
         #elseif canImport(AppKit)
@@ -387,6 +441,8 @@ final class TextView: PlatformView {
         transition: TextTransition? = nil,
         completion: ((TextTransitionOutcome) -> Void)? = nil
     ) {
+        beginReplacingText()
+        defer { endReplacingText() }
         self.lowered = lowered
         shownInterpolation = nil
         textGeneration += 1
@@ -415,6 +471,33 @@ final class TextView: PlatformView {
             showAttachments(of: lowered)
         }
     }
+
+    private func beginReplacingText() {
+        #if canImport(UIKit)
+        isReplacingText = true
+        #endif
+    }
+
+    private func endReplacingText() {
+        #if canImport(UIKit)
+        isReplacingText = false
+
+        if selectionChangedWhileReplacing {
+            selectionChangedWhileReplacing = false
+            selectionDidChange()
+        }
+        #endif
+    }
+
+    #if canImport(UIKit)
+    private func selectionDidChange() {
+        if isReplacingText {
+            selectionChangedWhileReplacing = true
+        } else {
+            delegate?.textViewDidChangeSelection(self)
+        }
+    }
+    #endif
 
     private func setAccessibilityText(of lowered: IR.LoweredText?) {
         #if canImport(UIKit)

@@ -65,7 +65,7 @@ Design: [layout-and-rendering.md](layout-and-rendering.md).
 
 ## P4: Text geometry and selection
 
-Design: [text-geometry.md](text-geometry.md).
+Design: [text-geometry.md](text-geometry.md), [text-selection.md](text-selection.md).
 
 - [x] Design the public geometry API and its semantics.
 - [x] Engine: paragraph start table and global offset conversion.
@@ -73,8 +73,15 @@ Design: [text-geometry.md](text-geometry.md).
 - [x] Engine: selection rects with bidi splitting, truncation, and attachments.
 - [x] Engine: granularity ranges (grapheme, word, sentence, line, paragraph).
 - [x] ObjC facade and Swift value types on `TextLayout`, with tests.
-- [ ] iOS read-only selection on the public queries (approach still open).
-- [ ] macOS selection.
+- [x] Design read-only selection and copying (approved 2026-12-24).
+- [x] Copied text on all platforms: `.copyText`, `copyText(in:)`, `selectableRange(for:)`.
+- [x] Query gaps: `isWord(at:)`, `writingDirection(at:)`, faster `text(in:)`.
+- [x] iOS selection: `isSelectable`, `selectedRange`, change callback, copying, keeping or clearing across changes.
+- [x] iOS selection: edge scrolling, rects near the viewport, transitions, a selection set in code, handles near links.
+- [x] iOS selection: operations from code (`selectAll`, `select(_:at:)`, `copySelection`, `showEditMenu`, `scrollRangeToVisible`, …).
+- [x] iOS selection: menu items, Demo page, README; checked in the iOS 26.5 and 17.5 simulators.
+- [ ] iOS selection: checks on a device, on iPad with a keyboard and pointer, with VoiceOver, and on iOS 15, 16, 18, and 27.
+- [ ] macOS selection (separate design).
 
 ## P5: Text transitions
 

@@ -6,6 +6,7 @@
 #import "ATRGestures.h"
 #import "ATRHitView.h"
 #import "ATRTextLayout.h"
+#import "ATRTextSelectionView.h"
 #import "ATRTextTransition.h"
 #import "ATRTypes.h"
 
@@ -90,6 +91,23 @@
 // Installs an attachment's image. An adaptive AsyncImage relays out with the
 // image's size; other attachments only redraw. Nil removes the image.
 - (void)setImage:(nullable ATRPlatformImage *)image forAttachment:(uint32_t)attachment;
+
+#if !TARGET_OS_OSX
+// Off by default. When on, a selection view lies between the drawn text and
+// the hit views; turning it off removes the view and the selection.
+@property (nonatomic, getter=isSelectable) BOOL selectable;
+// {NSNotFound, 0} without a selection; ignored while not selectable. See
+// ATRTextSelectionView. New text clears it unless the characters are equal.
+@property (nonatomic) NSRange selectedRange;
+@property (nonatomic, readonly, nullable) ATRTextSelectionView *selectionView;
+@property (nonatomic, copy, nullable) void (^selectionDidChangeHandler)(void);
+// Returns the menu for a selection, or nil for the system's. iOS 16+.
+@property (nonatomic, copy, nullable) UIMenu *_Nullable (^editMenuHandler)
+    (NSRange range, NSArray<UIMenuElement *> *_Nonnull suggestedActions);
+// Whether a touch there is for a selection handle, which can reach out of
+// the bounds.
+- (BOOL)isSelectionHandleAtPoint:(CGPoint)point;
+#endif
 
 // The rounded-up layout size for `width`.
 - (CGSize)sizeThatFitsWidth:(CGFloat)width;

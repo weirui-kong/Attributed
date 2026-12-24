@@ -31,6 +31,12 @@ final class HomeViewController: UITableViewController {
             makeViewController: { TypographyViewController() }
         ),
         Demo(
+            title: "Selection",
+            subtitle: "Selecting, copying, and doing both from code",
+            symbol: "character.cursor.ibeam",
+            makeViewController: { SelectionViewController() }
+        ),
+        Demo(
             title: "Performance",
             subtitle: "Up to 1M characters in one text view, timed stage by stage",
             symbol: "speedometer",

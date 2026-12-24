@@ -102,6 +102,18 @@ BuildStatus DocumentBuilder::pushSpan(const TextStyle &textStyle, uint32_t inter
     return BuildStatus::Ok;
 }
 
+BuildStatus DocumentBuilder::pushCopyText(std::u16string text) {
+    if (auto status = requireOpen(); status != BuildStatus::Ok) {
+        return status;
+    }
+
+    auto index = static_cast<uint32_t>(document_->copyTexts_.size());
+    document_->copyTexts_.push_back(std::move(text));
+    document_->ops_.push_back({OpKind::PushCopyText, index, 0});
+    scopes_.push_back(Scope::Span);
+    return BuildStatus::Ok;
+}
+
 BuildStatus DocumentBuilder::popSpan() {
     if (auto status = requireOpen(); status != BuildStatus::Ok) {
         return status;

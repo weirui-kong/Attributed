@@ -74,6 +74,15 @@ struct ResolvedParagraph {
     std::vector<Run> runs;
 };
 
+// Document text that copies as `text` instead of itself.
+struct CopyRange {
+    uint32_t location = 0;
+    uint32_t length = 0;
+    std::u16string text;
+
+    uint32_t end() const { return location + length; }
+};
+
 struct ResolvedDocument {
     std::vector<ResolvedTextStyle> styles;
     // Entries below the number of font specs the document uses are those
@@ -88,10 +97,17 @@ struct ResolvedDocument {
     // by one newline and each attachment is one U+FFFC.
     std::vector<std::pair<uint32_t, uint32_t>> interactionRanges;
 
+    // The outermost overrides of copied text, sorted, disjoint, and never
+    // empty.
+    std::vector<CopyRange> copyRanges;
+
     // Length of the document text in the same index space.
     uint32_t length() const;
     // Document text for a range in the same index space.
     std::u16string text(uint32_t location, uint32_t length) const;
+    // Index of the last paragraph starting at or before `offset`.
+    size_t paragraphContaining(uint32_t offset) const;
+    bool hasSameText(const ResolvedDocument &other) const;
     std::vector<ResolvedParagraph> paragraphs;
 
     // Stable text form for tests.

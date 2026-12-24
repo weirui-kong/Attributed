@@ -92,7 +92,9 @@ let package = Package(
         ),
         .testTarget(
             name: "AttributedViewObjCTests",
-            dependencies: ["AttributedViewObjC", "AttributedEngineObjC"]
+            dependencies: ["AttributedViewObjC", "AttributedEngineObjC"],
+            // The view layer's internal headers, for tests of its parts.
+            cSettings: [.headerSearchPath("../../Sources/AttributedViewObjC")]
         )
     ],
     cxxLanguageStandard: .cxx20

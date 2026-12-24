@@ -208,6 +208,14 @@ std::u16string makeUTF16(NSString *string) {
     return NSMakeRange(range.first, range.second);
 }
 
+- (NSUInteger)textLength {
+    return _resolved.length();
+}
+
+- (BOOL)hasSameTextAsDocument:(ATRDocument *)document {
+    return _resolved.hasSameText(document.resolvedDocument);
+}
+
 - (NSString *)textInRange:(NSRange)range {
     std::u16string text = _resolved.text(
         static_cast<uint32_t>(range.location),

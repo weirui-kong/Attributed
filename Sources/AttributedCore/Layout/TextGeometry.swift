@@ -167,6 +167,32 @@ public extension Attributed.TextLayout {
         let range = engine.rangeEnclosingIndex(UInt(offset), granularity: granularity.engineValue)
         return range.location == NSNotFound ? nil : range
     }
+
+    // False for the spaces and punctuation between words, which
+    // `range(enclosing:granularity:)` returns as word units too.
+    func isWord(at offset: Int) -> Bool {
+        offset >= 0 && engine.isWord(at: UInt(offset))
+    }
+
+    // The resolved direction of the paragraph at `offset`; never `.natural`.
+    func writingDirection(at offset: Int) -> Attributed.WritingDirection {
+        engine.writingDirection(at: UInt(max(offset, 0))) == .rightToLeft ? .rightToLeft : .leftToRight
+    }
+
+    // `range` within the visible text, widened to whole characters and to
+    // whole nodes with `copyText(_:)`: what a text view selects for `range`.
+    // An empty range stays empty.
+    func selectableRange(for range: NSRange) -> NSRange {
+        engine.selectableRange(for: range)
+    }
+
+    // What copying `range` puts on the pasteboard. The range is widened as in
+    // `selectableRange(for:)`. Nodes with `copyText(_:)` give that text;
+    // images and spacers without it give nothing. `text(in:)` returns the
+    // document's own characters instead.
+    func copyText(in range: NSRange) -> String {
+        engine.copyText(in: range)
+    }
 }
 
 private func found(_ index: UInt) -> Int? {

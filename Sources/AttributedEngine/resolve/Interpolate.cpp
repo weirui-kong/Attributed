@@ -55,6 +55,7 @@ public:
     StyleInterpolation run() {
         result_.resolved.interactionSets = b_.interactionSets;
         result_.resolved.interactionRanges = b_.interactionRanges;
+        result_.resolved.copyRanges = b_.copyRanges;
 
         for (size_t index = 0; index < b_.paragraphs.size(); ++index) {
             const ResolvedParagraph &first = a_.paragraphs[index];

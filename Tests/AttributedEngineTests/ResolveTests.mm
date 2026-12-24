@@ -474,4 +474,73 @@ atr::Gesture longPress() {
     XCTAssertTrue(resolved.text(0, 10).empty());
 }
 
+// MARK: Copied text
+
+- (void)testOnlyOutermostCopyTextsWithContentAreResolved {
+    atr::DocumentBuilder builder;
+    paragraph(builder, u"ab");
+    builder.pushCopyText(u"outer");
+    builder.beginParagraph({}, {});
+    append(builder, u"cd");
+    builder.pushCopyText(u"inner");
+    append(builder, u"ef");
+    builder.popSpan();
+    builder.endParagraph();
+    paragraph(builder, u"g");
+    builder.popSpan();
+    builder.beginParagraph({}, {});
+    builder.pushCopyText(u"empty");
+    builder.popSpan();
+    builder.pushCopyText(u"");
+    append(builder, u"h");
+    builder.popSpan();
+    builder.endParagraph();
+    atr::ResolvedDocument resolved = resolve(builder);
+
+    XCTAssertEqual(resolved.copyRanges.size(), 2u);
+    XCTAssertEqual(resolved.copyRanges[0].location, 3u);
+    XCTAssertEqual(resolved.copyRanges[0].length, 6u);
+    XCTAssertTrue(resolved.copyRanges[0].text == u"outer");
+    XCTAssertEqual(resolved.copyRanges[1].location, 10u);
+    XCTAssertEqual(resolved.copyRanges[1].length, 1u);
+    XCTAssertTrue(resolved.copyRanges[1].text.empty());
+}
+
+- (void)testCopyTextScopesFollowTheNestingRules {
+    atr::DocumentBuilder builder;
+    XCTAssertEqual(builder.pushCopyText(u"a"), atr::BuildStatus::Ok);
+    XCTAssertEqual(builder.beginParagraph({}, {}), atr::BuildStatus::Ok);
+    XCTAssertEqual(builder.popSpan(), atr::BuildStatus::MismatchedScope);
+    XCTAssertEqual(builder.endParagraph(), atr::BuildStatus::Ok);
+
+    std::shared_ptr<const atr::Document> document;
+    XCTAssertEqual(builder.finish(document), atr::BuildStatus::UnclosedScope);
+    XCTAssertEqual(builder.popSpan(), atr::BuildStatus::Ok);
+    XCTAssertEqual(builder.finish(document), atr::BuildStatus::Ok);
+    XCTAssertEqual(builder.pushCopyText(u"b"), atr::BuildStatus::AlreadyFinished);
+}
+
+- (void)testDocumentsWithTheSameCharactersHaveTheSameText {
+    auto make = [](const std::u16string &first, const std::u16string &second, bool overridden) {
+        atr::DocumentBuilder builder;
+        paragraph(builder, first);
+
+        if (overridden) {
+            builder.pushCopyText(u"x");
+        }
+
+        paragraph(builder, second);
+
+        if (overridden) {
+            builder.popSpan();
+        }
+
+        return resolve(builder);
+    };
+
+    XCTAssertTrue(make(u"ab", u"c", false).hasSameText(make(u"ab", u"c", true)));
+    XCTAssertFalse(make(u"ab", u"c", false).hasSameText(make(u"a", u"bc", false)));
+    XCTAssertFalse(make(u"ab", u"c", false).hasSameText(atr::ResolvedDocument{}));
+}
+
 @end

@@ -126,16 +126,9 @@ Whole-document text is read through `text(in:)` rather than a `text: String` pro
   - `line`: the line's range. `paragraph`: the paragraph's range.
 - Tests cover the index space, line lookup, gaps, soft-break affinity, grapheme clusters and emoji, right-to-left and mixed text, attachments and spacers, truncation (token, hidden offsets, empty paragraphs, height limits), every granularity, an empty document, overflowing ranges, incremental relayout, and concurrent queries.
 
-## Later: text selection
+## Text selection
 
-Selection is built on the queries above. The planned shape is below; it is not decided yet.
-
-- **iOS:** `ATRTextDisplayView` adopts a read-only `UITextInput` and installs `UITextInteraction(for: .nonEditable)` (iOS 13+). This gives system handles, the loupe, the edit menu, and word selection on iOS 15.
-- The highlight is drawn in its own layer, never into tile bitmaps. Otherwise viewport tiling and `rendersAsynchronously` would redraw tiles on every drag.
-- A long press on text that has an `onLongPress` interaction needs a priority rule.
-- Copying is plain text only (no `NSAttributedString` export).
-- A relayout clamps the selection to the new layout.
-- macOS needs its own implementation (mouse drag, I-beam cursor, context menu).
+Selection is built on the queries above and adds three: `selectableRange(for:)`, `isWord(at:)`, and `writingDirection(at:)`. See [text-selection.md](text-selection.md).
 
 ## Choices made during implementation
 

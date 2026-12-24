@@ -61,6 +61,16 @@
 - (nonnull NSArray<NSValue *> *)selectionRectsForRange:(NSRange)range minY:(CGFloat)minY maxY:(CGFloat)maxY;
 - (CGRect)boundingRectForRange:(NSRange)range;
 - (NSRange)rangeEnclosingIndex:(NSUInteger)index granularity:(ATRTextGranularity)granularity;
+// NO for the spaces and punctuation between words, which are word units too.
+- (BOOL)isWordAtIndex:(NSUInteger)index;
+// The resolved direction of the paragraph; never natural.
+- (ATRWritingDirection)writingDirectionAtIndex:(NSUInteger)index;
+// `range` within the visible text, widened to whole characters and to whole
+// nodes that override their copied text.
+- (NSRange)selectableRangeForRange:(NSRange)range;
+// What copying `range`, widened like that, yields: overrides replace their
+// text, and attachments without one are left out.
+- (nonnull NSString *)copyTextInRange:(NSRange)range NS_SWIFT_NAME(copyText(in:));
 
 @end
 

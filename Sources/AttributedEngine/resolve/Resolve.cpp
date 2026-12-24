@@ -189,6 +189,9 @@ public:
             case OpKind::PushSpan:
                 pushScope(document_.textStyles()[op.first], op.second);
                 break;
+            case OpKind::PushCopyText:
+                pushCopyText(op.first);
+                break;
             case OpKind::PopSpan:
                 popScope();
                 break;
@@ -220,6 +223,11 @@ private:
     uint32_t finishedEnd_ = 0;
     uint32_t finishedCount_ = 0;
     std::vector<uint32_t> interactionStarts_;
+    // One entry per open scope: whether it overrides the copied text.
+    std::vector<bool> copyStack_;
+    uint32_t copyDepth_ = 0;
+    uint32_t copyStart_ = 0;
+    uint32_t copyText_ = 0;
 
     uint32_t nextParagraphStart() const {
         return finishedCount_ > 0 ? finishedEnd_ + 1 : 0;
@@ -244,6 +252,32 @@ private:
 
         textStack_.push_back(merged(textStack_.back(), style));
         interactionStack_.push_back(interaction);
+        copyStack_.push_back(false);
+    }
+
+    void pushCopyText(uint32_t text) {
+        uint32_t start = spanStart();
+        pushScope(TextStyle{}, kNoInteraction);
+        copyStack_.back() = true;
+
+        // An override replaces everything inside it, so only the outermost
+        // one counts.
+        if (copyDepth_++ == 0) {
+            copyStart_ = start;
+            copyText_ = text;
+        }
+    }
+
+    void popCopyText() {
+        if (--copyDepth_ > 0) {
+            return;
+        }
+
+        uint32_t end = spanEnd();
+
+        if (end > copyStart_) {
+            result_.copyRanges.push_back({copyStart_, end - copyStart_, document_.copyTexts()[copyText_]});
+        }
     }
 
     uint32_t currentInteractionSet() {
@@ -283,6 +317,11 @@ private:
             result_.interactionRanges[interaction] = {start, end - start};
         }
 
+        if (copyStack_.back()) {
+            popCopyText();
+        }
+
+        copyStack_.pop_back();
         textStack_.pop_back();
         interactionStack_.pop_back();
     }
@@ -401,19 +440,18 @@ std::u16string ResolvedDocument::text(uint32_t location, uint32_t length) const 
     std::u16string result;
     uint64_t end = std::min<uint64_t>(uint64_t(location) + length, this->length());
 
-    for (size_t index = 0; index < paragraphs.size() && location < end; ++index) {
+    if (location >= end) {
+        return result;
+    }
+
+    result.reserve(end - location);
+
+    for (size_t index = paragraphContaining(location); index < paragraphs.size() && location < end; ++index) {
         const ResolvedParagraph &paragraph = paragraphs[index];
         uint32_t paragraphEnd = paragraph.start + static_cast<uint32_t>(paragraph.text.size());
-
-        if (location > paragraphEnd) {
-            continue;
-        }
-
-        if (location >= paragraph.start) {
-            auto count = static_cast<uint32_t>(std::min<uint64_t>(end, paragraphEnd) - location);
-            result.append(paragraph.text, location - paragraph.start, count);
-            location += count;
-        }
+        auto count = static_cast<uint32_t>(std::min<uint64_t>(end, paragraphEnd) - location);
+        result.append(paragraph.text, location - paragraph.start, count);
+        location += count;
 
         // The separator after this paragraph.
         if (location == paragraphEnd && location < end) {
@@ -423,6 +461,26 @@ std::u16string ResolvedDocument::text(uint32_t location, uint32_t length) const 
     }
 
     return result;
+}
+
+size_t ResolvedDocument::paragraphContaining(uint32_t offset) const {
+    auto found = std::upper_bound(
+        paragraphs.begin(),
+        paragraphs.end(),
+        offset,
+        [](uint32_t value, const ResolvedParagraph &paragraph) { return value < paragraph.start; }
+    );
+    return found == paragraphs.begin() ? 0 : static_cast<size_t>(found - paragraphs.begin() - 1);
+}
+
+bool ResolvedDocument::hasSameText(const ResolvedDocument &other) const {
+    return std::equal(
+        paragraphs.begin(),
+        paragraphs.end(),
+        other.paragraphs.begin(),
+        other.paragraphs.end(),
+        [](const ResolvedParagraph &a, const ResolvedParagraph &b) { return a.text == b.text; }
+    );
 }
 
 std::string ResolvedDocument::dump() const {
@@ -513,6 +571,11 @@ std::string ResolvedDocument::dump() const {
                 output += quoted(paragraph.text.data() + run.location, run.length);
             }
         }
+    }
+
+    for (const CopyRange &range : copyRanges) {
+        output += "\ncopy [" + std::to_string(range.location) + "," + std::to_string(range.length) + ") "
+            + quoted(range.text.data(), range.text.size());
     }
 
     return output;

@@ -86,6 +86,8 @@ NSDictionary<NSString *, id<CAAction>> *disabledActions() {
     CALayer *layer = [CALayer layer];
     layer.actions = disabledActions();
     layer.hidden = _hidden;
+    // Below every subview, also those there before a tile scrolls into view.
+    layer.zPosition = -1;
     [_hostLayer addSublayer:layer];
 
 #if TARGET_OS_OSX

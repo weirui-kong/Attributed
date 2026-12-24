@@ -20,6 +20,7 @@ final class StressViewController: UIViewController {
         case create, release, park, unpark, moveView, moveWrapper, detachScrollView
         case toggleViewport, toggleAsync, tileHeight, lineHeightMode, maxLines, emojiGradient
         case replaceText, clearText, resize, scroll, appearance
+        case toggleSelectable, select, selectionMenu
         case forceLayout, measure, readLayout, deferRest, nestedChain
     }
 
@@ -271,6 +272,29 @@ final class StressViewController: UIViewController {
             )
         case .appearance:
             overrideUserInterfaceStyle = [.light, .dark, .unspecified].randomElement(using: &random)!
+        case .toggleSelectable:
+            target()?.isSelectable.toggle()
+        case .select:
+            guard let textView = target() else { return }
+            let offset = Int.random(in: -2...80, using: &random)
+
+            switch Int.random(in: 0..<5, using: &random) {
+            case 0:
+                textView.selectAll()
+            case 1:
+                textView.clearSelection()
+            case 2:
+                textView.select(.word, at: offset)
+            case 3:
+                textView.scrollRangeToVisible(NSRange(location: max(offset, 0), length: 5), animated: false)
+            default:
+                textView.selectedRange = NSRange(location: max(offset, 0), length: Int.random(in: 0...60, using: &random))
+            }
+
+            _ = textView.selectedText
+        case .selectionMenu:
+            guard let textView = target() else { return }
+            Bool.random(using: &random) ? _ = textView.showEditMenu() : textView.hideEditMenu()
         case .forceLayout:
             // Lay out synchronously in the middle of the chain instead of
             // waiting for the next pass.
@@ -322,6 +346,7 @@ final class StressViewController: UIViewController {
         textView.rendersAsynchronously = Bool.random(using: &random)
         textView.tileHeight = [16, 32, 64, 128, 256].randomElement(using: &random)!
         textView.maximumNumberOfLines = Int.random(in: 0...3, using: &random)
+        textView.isSelectable = Bool.random(using: &random)
         textView.lineHeightMode = Bool.random(using: &random) ? .glyphBounds : .typographic
     }
 

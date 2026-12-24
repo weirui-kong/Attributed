@@ -20,6 +20,7 @@ public typealias ATRAttachmentID = AttributedCore.Attributed.AttachmentID
 public typealias ATRAttachmentSize = AttributedCore.Attributed.AttachmentSize
 public typealias ATRAttachmentAlignment = AttributedCore.Attributed.AttachmentAlignment
 public typealias ATRInteractive<Content: ATRNode> = AttributedCore.Attributed.Interactive<Content>
+public typealias ATRCopyText<Content: ATRNode> = AttributedCore.Attributed.CopyText<Content>
 public typealias ATRGesture = AttributedCore.Attributed.Gesture
 public typealias ATRInteractionID = AttributedCore.Attributed.InteractionID
 public typealias ATRInteraction = AttributedCore.Attributed.Interaction

@@ -26,7 +26,10 @@
 // The interaction's span in the document text, where paragraphs are joined
 // by one newline and each attachment is one U+FFFC (UTF-16 units).
 - (NSRange)rangeForInteraction:(uint32_t)interaction;
+@property (nonatomic, readonly) NSUInteger textLength;
 - (nonnull NSString *)textInRange:(NSRange)range;
+// Whether both have the same characters, so offsets mean the same in both.
+- (BOOL)hasSameTextAsDocument:(nonnull ATRDocument *)document;
 
 // Thread-safe. A nil token uses U+2026.
 - (nonnull ATRTextLayout *)layoutWithContainer:(ATRTextContainer)container

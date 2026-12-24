@@ -385,6 +385,11 @@ std::string Document::dump() const {
             output += " " + describe(textStyles_[op.first]);
             ++depth;
             break;
+        case OpKind::PushCopyText:
+            newLine(depth);
+            output += "COPY " + quoted(copyTexts_[op.first].data(), copyTexts_[op.first].size());
+            ++depth;
+            break;
         case OpKind::PopSpan:
             --depth;
             newLine(depth);

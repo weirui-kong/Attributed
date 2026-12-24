@@ -42,17 +42,17 @@ Attributed (facade)
 | `Attributed` | Swift | yes | Re-exports `AttributedCore`, `AttributedUI`, and `AttributedComponents`; `ATR*` aliases |
 | `AttributedComponents` | Swift | yes | Upper-layer controls built on the public API of `AttributedCore` and `AttributedUI`: `FittingTextView` ([typography.md](typography.md)) |
 | `AttributedCore` | Swift | yes | `DSL/` (nodes, modifiers, gestures, gradients, styles), `IR/` (thin builder over the engine), `Layout/` (`TextContainer`, `TextLayout`, `PreparedText`). No views, so it can measure and prepare off the main thread. |
-| `AttributedUI` | Swift | yes | `TextView`, `TextViewDelegate`, `InteractionEvent`, `TextTransition`; closures, values, and AsyncImage loading |
+| `AttributedUI` | Swift | yes | `TextView`, `TextViewDelegate`, `InteractionEvent`, `TextTransition`; closures, values, AsyncImage loading, and the selection API |
 | `AttributedEngineObjC` | ObjC++ | no | Model facade: `ATRDocumentBuilder`, `ATRFontSpec`, `ATRDocument`, `ATRTextLayout`, `ATRRenderSnapshot`, `ATRGlyphSnapshot`, C value types |
-| `AttributedViewObjC` | ObjC++ | no | View layer: `ATRTextDisplayView`, `ATRHitView`, gesture bindings, factories, registry, policy, text transition effects (`ATRNumericTextTransition` on Metal, `ATRInterpolatingTextTransition`); private `ATRTileController`, `ATRScrollObserver`, `ATRHitViewManager`. Uses only the model facade's public ObjC API. |
+| `AttributedViewObjC` | ObjC++ | no | View layer: `ATRTextDisplayView`, `ATRHitView`, gesture bindings, factories, registry, policy, text transition effects (`ATRNumericTextTransition` on Metal, `ATRInterpolatingTextTransition`), `ATRTextSelectionView` (iOS); private `ATRSelectionAutoscroller`, `ATRTileController`, `ATRScrollObserver`, `ATRHitViewManager`. Uses only the model facade's public ObjC API. |
 | `AttributedEngine` | C++20 | no | `document/`, `resolve/`, `font/`, `layout/`, `render/` with matching headers under `include/atr/`; links CoreFoundation, CoreGraphics, CoreText |
 
 | Test target | Covers |
 | --- | --- |
 | `AttributedCoreTests` | Lowering snapshots, Swift layout API, fonts and Dynamic Type, `TextFitting`, styles at a progress |
-| `AttributedUITests` | `TextView` delegate events, AsyncImage loading, prepared text from a background queue, environment and baselines, styles at a progress |
+| `AttributedUITests` | `TextView` delegate events, AsyncImage loading, prepared text from a background queue, environment and baselines, styles at a progress, selection from code |
 | `AttributedEngineTests` | Builder validation, dump, resolution, layout, shared fallback fonts, incremental relayout, rendering pixels, glyph atoms, font variations, style interpolation, the realized font cache (with the facade's internal headers on its search path) |
-| `AttributedViewObjCTests` | Hit views, gestures, viewport hit view reuse, tiling, scroll observation, prepared layouts, async rendering, text transitions (numeric and interpolating) |
+| `AttributedViewObjCTests` | Hit views, gestures, viewport hit view reuse, tiling, scroll observation, prepared layouts, async rendering, text transitions (numeric and interpolating), text selection and edge scrolling (with the target's private headers on its search path) |
 | `AttributedComponentsTests` | `FittingTextView` fitting, marquee, Reduce Motion, baselines |
 
 - A SwiftPM target can't mix Swift with C-family code, and the view and model layers are split on purpose, so there are three non-Swift targets.
@@ -73,6 +73,6 @@ Attributed (facade)
 - iOS: `xcodebuild -scheme Attributed-Package -destination "id=<iPhone simulator UDID>" test` runs all five test targets. `xcodebuild` may keep running after the last bundle reports, so scripts should stop it once every `Test Suite 'All tests'` line has appeared.
 - Building needs the Metal Toolchain (`xcodebuild -downloadComponent MetalToolchain`): `AttributedViewObjC` compiles `ATRNumericText.metal` into its resource bundle (decision 50).
 - After adding a header to a target's `include/`, clear the explicit module cache (decision 49).
-- Demo: `Demo/AttributedDemo` (UIKit). Launch arguments `-benchmark size,script,style,mode` (segment indexes) and `-stressSeconds N` open the Performance and Stress pages for repeatable measurements.
+- Demo: `Demo/AttributedDemo` (UIKit). Launch arguments `-benchmark size,script,style,mode` (segment indexes) and `-stressSeconds N` open the Performance and Stress pages for repeatable measurements; `-selection` opens the Selection page.
 - README animation: launching the Demo with `-readmeTransition` (or `-readmeTransition dark`) shows only the looping card and logs its frame as `README_TRANSITION_CARD`. Record one cycle with `xcrun simctl io <udid> recordVideo`, then crop it to the card with ffmpeg. One cycle is four transitions, 6.4 s, starting just before a transition. Make a 30 fps GIF at 2x. Snap near-white and near-black to pure white and black first, so the card has no visible edge on GitHub. Write it to `docs/images/readme/transition-{light,dark}.gif`.
 - README images: launching the Demo with `-readmeShots` renders every README example in light and dark to the app's `Documents/readme`; copy them to [`docs/images/readme/`](../images/readme/). The example texts live in `ReadmeShotsViewController.swift` and must stay in sync with the README's code blocks.

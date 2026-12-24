@@ -236,6 +236,10 @@ void check(atr::BuildStatus status) {
     check(_builder.pushSpan(makeTextStyle(textStyle), interaction));
 }
 
+- (void)pushCopyText:(NSString *)text {
+    check(_builder.pushCopyText(makeUTF16(text)));
+}
+
 - (void)popSpan {
     check(_builder.popSpan());
 }

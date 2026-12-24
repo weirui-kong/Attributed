@@ -36,6 +36,9 @@
 - (void)endParagraph;
 // Pass ATRNoInteraction for a span without an interaction.
 - (void)pushSpan:(ATRTextStyle)textStyle interaction:(uint32_t)interaction;
+// What everything up to the matching popSpan copies as, instead of its own
+// text. An empty string copies nothing. The outermost one wins.
+- (void)pushCopyText:(nonnull NSString *)text;
 - (void)popSpan;
 - (void)appendText:(nonnull NSString *)text;
 - (uint32_t)appendAttachment:(ATRAttachmentDescriptor)descriptor

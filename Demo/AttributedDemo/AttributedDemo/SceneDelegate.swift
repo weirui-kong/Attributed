@@ -51,6 +51,11 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             navigationController.pushViewController(ReadmeShotsViewController(), animated: false)
         }
 
+        // `-selection` opens the selection page.
+        if arguments.contains("-selection") {
+            navigationController.pushViewController(SelectionViewController(), animated: false)
+        }
+
         // `-benchmark 3,1,2,1` opens the performance page and runs the given
         // segment indexes for size, script, style, and mode.
         if let index = arguments.firstIndex(of: "-benchmark"), index + 1 < arguments.count {

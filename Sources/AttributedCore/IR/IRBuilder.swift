@@ -52,6 +52,17 @@ struct Builder {
         engine.popSpan()
     }
 
+    // What everything `body` adds copies as, in place of its own text. An
+    // empty string copies nothing. Of nested ones, the outermost wins.
+    public mutating func copyText(
+        _ text: String,
+        _ body: (inout Builder) -> Void
+    ) {
+        engine.pushCopyText(text)
+        body(&self)
+        engine.popSpan()
+    }
+
     public mutating func text(_ string: String) {
         engine.appendText(string)
     }

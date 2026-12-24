@@ -236,6 +236,23 @@ atr::TextPosition enginePosition(ATRTextPosition position) {
     return range ? makeRange(*range) : NSMakeRange(NSNotFound, 0);
 }
 
+- (BOOL)isWordAtIndex:(NSUInteger)index {
+    return self.geometry.isWord(clampOffset(index));
+}
+
+- (ATRWritingDirection)writingDirectionAtIndex:(NSUInteger)index {
+    return static_cast<ATRWritingDirection>(self.geometry.writingDirection(clampOffset(index)));
+}
+
+- (NSRange)selectableRangeForRange:(NSRange)range {
+    return makeRange(self.geometry.selectableRange(clampRange(range)));
+}
+
+- (NSString *)copyTextInRange:(NSRange)range {
+    std::u16string text = self.geometry.copyText(clampRange(range));
+    return [NSString stringWithCharacters:reinterpret_cast<const unichar *>(text.data()) length:text.size()];
+}
+
 - (ATRDecorationInfo)decorationAtIndex:(NSUInteger)index {
     const atr::DecorationSegment &segment = _layout->decorations.at(index);
     ATRDecorationInfo info = {};
