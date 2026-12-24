@@ -7,6 +7,7 @@
 #import "ATRTextDisplayView.h"
 
 #include <cmath>
+#include <vector>
 
 namespace {
 
@@ -346,6 +347,68 @@ TestScrollView *makeScrollView(ATRPlatformView *content, CGSize contentSize) {
     XCTAssertNil(weakScrollView);
     layoutNow(display);
     display.viewportRenderingEnabled = NO;
+}
+
+// The drawn layers top to bottom, each as its frame and pixels.
+- (NSArray<NSArray *> *)drawnContentsOf:(ATRTextDisplayView *)display {
+    NSMutableArray<NSArray *> *contents = [NSMutableArray array];
+
+    for (CALayer *layer in display.layer.sublayers) {
+        if (!layer.contents) {
+            continue;
+        }
+
+        CGRect frame = layer.frame;
+        NSData *pixels = CFBridgingRelease(
+            CGDataProviderCopyData(CGImageGetDataProvider((__bridge CGImageRef)layer.contents)));
+        [contents addObject:@[
+            @(CGRectGetMinY(frame)), @(CGRectGetHeight(frame)), @(CGRectGetWidth(frame)), pixels,
+        ]];
+    }
+
+    return [contents sortedArrayUsingComparator:^(NSArray *a, NSArray *b) {
+        return [a[0] compare:b[0]];
+    }];
+}
+
+// Lays out a tiled view at each size in turn and checks that it ends up
+// drawn like a view that only ever had the last size.
+- (void)checkTilesAfterSizes:(const std::vector<CGSize> &)sizes {
+    TestWindow *window = makeWindow();
+    ATRTextDisplayView *resized = [self tiledDisplay];
+    addToWindow(resized, window);
+
+    for (CGSize size : sizes) {
+        resized.frame = CGRectMake(0, 0, size.width, size.height);
+        layoutNow(resized);
+    }
+
+    ATRTextDisplayView *fresh = [self tiledDisplay];
+    fresh.frame = resized.frame;
+    addToWindow(fresh, window);
+    layoutNow(fresh);
+
+    NSArray<NSArray *> *expected = [self drawnContentsOf:fresh];
+    NSArray<NSArray *> *actual = [self drawnContentsOf:resized];
+    XCTAssertGreaterThan(expected.count, 0u);
+    XCTAssertEqual(actual.count, expected.count);
+
+    for (NSUInteger index = 0; index < MIN(actual.count, expected.count); ++index) {
+        XCTAssertEqualObjects(actual[index][0], expected[index][0], @"top of tile %lu", (unsigned long)index);
+        XCTAssertEqualObjects(actual[index][1], expected[index][1], @"height of tile %lu", (unsigned long)index);
+        XCTAssertEqualObjects(actual[index][2], expected[index][2], @"width of tile %lu", (unsigned long)index);
+        XCTAssertTrue([actual[index][3] isEqual:expected[index][3]], @"pixels of tile %lu", (unsigned long)index);
+    }
+}
+
+// Rotating back to portrait: the width changes first, at the height the
+// text had in landscape, and the height follows in a later pass.
+- (void)testTheLastTileGrowsWhenTheHeightFollowsTheWidth {
+    [self checkTilesAfterSizes:{{300, 180}, {200, 180}, {200, 350}}];
+}
+
+- (void)testTheLastTileShrinksWithTheBounds {
+    [self checkTilesAfterSizes:{{200, 350}, {200, 180}}];
 }
 
 - (void)testWholeSurfaceWithoutViewportRendering {

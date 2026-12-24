@@ -32,6 +32,13 @@ NSDictionary<NSString *, id<CAAction>> *disabledActions() {
     return actions;
 }
 
+// What a tile was last drawn for. The last tile's rect ends with the bounds,
+// which can change while the content stays the same.
+struct DrawnTile {
+    uint64_t generation;
+    CGRect rect;
+};
+
 } // namespace
 
 @implementation ATRTileController {
@@ -43,7 +50,7 @@ NSDictionary<NSString *, id<CAAction>> *disabledActions() {
     uint64_t _surfaceGeneration;
     CGRect _surfaceRect;
     NSMutableDictionary<NSNumber *, CALayer *> *_tiles;
-    std::unordered_map<NSInteger, uint64_t> _tileGenerations;
+    std::unordered_map<NSInteger, DrawnTile> _drawnTiles;
     NSUInteger _rendersInFlight;
     NSMutableArray<void (^)(void)> *_renderedBlocks;
 }
@@ -146,25 +153,26 @@ NSDictionary<NSString *, id<CAAction>> *disabledActions() {
         if (index < firstNeeded - 1 || index > lastNeeded + 1 || index >= tileCount) {
             [_tiles[key] removeFromSuperlayer];
             [_tiles removeObjectForKey:key];
-            _tileGenerations.erase(index);
+            _drawnTiles.erase(index);
         }
     }
 
     ATRRenderSnapshot *resolved = nil;
 
     for (NSInteger index = firstNeeded; index <= lastNeeded; ++index) {
+        CGFloat top = index * tileHeight;
+        CGRect rect = CGRectMake(0, top, CGRectGetWidth(bounds), std::min(tileHeight, CGRectGetHeight(bounds) - top));
         CALayer *layer = _tiles[@(index)];
 
         if (!layer) {
             layer = [self makeLayer];
             _tiles[@(index)] = layer;
-        } else if (_tileGenerations[index] == _generation) {
+        } else if (const DrawnTile &drawn = _drawnTiles[index];
+                   drawn.generation == _generation && CGRectEqualToRect(drawn.rect, rect)) {
             continue;
         }
 
-        CGFloat top = index * tileHeight;
-        CGRect rect = CGRectMake(0, top, CGRectGetWidth(bounds), std::min(tileHeight, CGRectGetHeight(bounds) - top));
-        _tileGenerations[index] = _generation;
+        _drawnTiles[index] = {_generation, rect};
         resolved = resolved ?: snapshot();
         [self renderRect:rect intoLayer:layer snapshot:resolved];
     }
@@ -246,7 +254,7 @@ NSDictionary<NSString *, id<CAAction>> *disabledActions() {
     }
 
     [_tiles removeAllObjects];
-    _tileGenerations.clear();
+    _drawnTiles.clear();
 }
 
 - (void)removeAllLayers {
