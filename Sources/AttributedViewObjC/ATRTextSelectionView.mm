@@ -26,6 +26,8 @@ constexpr CGFloat kHandleReach = 22;
 constexpr CGFloat kDragReach = 44;
 // How far the finger moves before a handle near an edge scrolls the text.
 constexpr CGFloat kDragSlop = 8;
+// As long as UITextView waits, by which time the last menu has gone.
+constexpr NSTimeInterval kMenuDelay = 0.2;
 
 ATRTextPosition downstream(NSUInteger offset) {
     return {offset, ATRTextAffinityDownstream};
@@ -49,9 +51,11 @@ ATRTextPosition upstream(NSUInteger offset) {
     // The range and the point the system asked about last.
     NSRange _shownRange;
     CGPoint _queriedPoint;
-    // Where the last touch went down, whether the finger left that place, and
-    // whether the system asked about a point since it did.
+    // Where the last touch went down, what was selected then, whether the
+    // finger left that place, and whether the system asked about a point since
+    // it did.
     CGPoint _touchPoint;
+    NSRange _touchedSelection;
     BOOL _movedSinceTouch;
     BOOL _queriedSinceMoved;
     // For a handle held near an edge, see `autoscrollerShouldBegin:`.
@@ -65,6 +69,7 @@ ATRTextPosition upstream(NSUInteger offset) {
     CGRect _coveredRegion;
     // The menu shown from code; the interaction has its own.
     id _editMenuInteraction;
+    BOOL _closedMenuSinceTouch;
 }
 
 @synthesize inputDelegate = _inputDelegate;
@@ -79,6 +84,7 @@ ATRTextPosition upstream(NSUInteger offset) {
         _selectedRange = kNoRange;
         _shownRange = kNoRange;
         _scrolledRange = kNoRange;
+        _touchedSelection = kNoRange;
         _coveredRegion = CGRectInfinite;
         _interaction = [UITextInteraction textInteractionForMode:UITextInteractionModeNonEditable];
         _interaction.textInput = self;
@@ -131,6 +137,7 @@ ATRTextPosition upstream(NSUInteger offset) {
         return NO;
     }
 
+    [self cancelPendingEditMenu];
     [_inputDelegate selectionWillChange:self];
     _inputRange = range.length > 0 ? [ATRInputRange rangeWithRange:range] : nil;
     _selectedRange = range;
@@ -222,6 +229,8 @@ ATRTextPosition upstream(NSUInteger offset) {
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
     if (event.type == UIEventTypeTouches) {
         _touchPoint = point;
+        _touchedSelection = _selectedRange;
+        _closedMenuSinceTouch = NO;
         _movedSinceTouch = NO;
         _queriedSinceMoved = NO;
     }
@@ -407,15 +416,34 @@ ATRTextPosition upstream(NSUInteger offset) {
     }
 }
 
+// Choosing Select All closes the menu; UITextView then shows it again for the
+// new selection. It does the same for Command-A, which sends the same command,
+// but not for a call from code, which has no sender.
 - (void)selectAll:(id)sender {
-    [self applySelection:[self visibleRange]];
+    if ([self applySelection:[self visibleRange]] && sender) {
+        [self performSelector:@selector(showPendingEditMenu) withObject:nil afterDelay:kMenuDelay];
+    }
 }
 
 #pragma mark - Edit menu
 
 - (UIMenu *)editMenuForTextRange:(UITextRange *)textRange
                 suggestedActions:(NSArray<UIMenuElement *> *)suggestedActions API_AVAILABLE(ios(16.0)) {
+    // A tap on the selection opens the interaction's menu or closes it. The
+    // interaction does not know about ours, so after a tap that closed ours it
+    // would open its own; an empty menu is not shown.
+    if (_closedMenuSinceTouch && !_movedSinceTouch && NSEqualRanges(_selectedRange, _touchedSelection)) {
+        _closedMenuSinceTouch = NO;
+        return [UIMenu menuWithChildren:@[]];
+    }
+
     return [_selectionDelegate selectionView:self editMenuForRange:_selectedRange suggestedActions:suggestedActions];
+}
+
+- (void)editMenuInteraction:(UIEditMenuInteraction *)interaction
+    willDismissMenuForConfiguration:(UIEditMenuConfiguration *)configuration
+                           animator:(id<UIEditMenuInteractionAnimating>)animator API_AVAILABLE(ios(16.0)) {
+    _closedMenuSinceTouch = YES;
 }
 
 - (UIMenu *)editMenuInteraction:(UIEditMenuInteraction *)interaction
@@ -478,7 +506,19 @@ ATRTextPosition upstream(NSUInteger offset) {
     return YES;
 }
 
+- (void)showPendingEditMenu {
+    if (self.isFirstResponder) {
+        [self showEditMenu];
+    }
+}
+
+- (void)cancelPendingEditMenu {
+    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(showPendingEditMenu) object:nil];
+}
+
 - (void)hideEditMenu {
+    [self cancelPendingEditMenu];
+
     if (@available(iOS 16.0, *)) {
         for (id<UIInteraction> interaction in self.interactions) {
             if ([interaction isKindOfClass:UIEditMenuInteraction.class]) {
@@ -551,6 +591,7 @@ ATRTextPosition upstream(NSUInteger offset) {
     }
 
     if (!NSEqualRanges(range, _selectedRange)) {
+        [self cancelPendingEditMenu];
         _selectedRange = range;
         [_selectionDelegate selectionViewDidChangeSelection:self];
     }

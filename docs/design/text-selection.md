@@ -51,6 +51,8 @@ In this document **[tested]** means seen in the implementation on both, **[26.5]
 - **At the start of a drag the system asks for the positions at both ends of the selection** **[tested]**, so the last point asked about does not tell which handle is dragged.
 - **The system tells the two ends apart by which one stayed in place** **[tested]**. If the end at rest moves even slightly, it takes that end for the dragged one and puts the loupe there.
 - **After the text scrolls, the next `closestPositionToPoint:` still names the place in the text where the finger was before** **[tested]**, not where it is now.
+- **After Select All in the menu, the system's text view shows the menu again** **[tested]**, 0.2 s later, when the last one has faded. It does the same for ⌘A: both arrive as `selectAll:` with a `UIKeyCommand` as the sender, so they cannot be told apart. A call with a nil sender shows no menu. A read-only `UITextView` does not offer Select All while text is selected, so this was seen by making a subclass offer it.
+- **A tap on the selection closes the menu if it is open and opens it if not** **[tested]**, but the interaction knows only about its own menu, and does not let anyone else present it.
 - `scrollRectToVisible:` does nothing when `contentSize.width` is 0, which is common in vertical scroll views, so `scrollRangeToVisible` computes the offset itself.
 - A tap on selectable text did not reach a tap recognizer on an ancestor view, and made the text first responder.
 - Selecting all of 1,033,889 characters (22,500 lines): see [Performance](#drawing-and-performance).
@@ -352,9 +354,14 @@ Measured in the simulator, Release build, 1,033,889 characters in 2,500 paragrap
 | What those four act on | The original text from `textInRange:`, not the overrides, possibly with U+FFFC | **[assumed]** |
 | Paste, Writing Tools, AutoFill | Not offered | **[26.5]** through `canPerformAction:` |
 | Extra menu items | `editMenuForTextRange:suggestedActions:`, iOS 16+ | **[tested]** |
-| ⌘C, ⌘A, Shift-arrow | Responder actions and the tokenizer | **[assumed]** |
+| ⌘A | `selectAll:` | **[tested]** |
+| ⌘C, Shift-arrow | Responder actions and the tokenizer | **[assumed]** |
 
 Copy is offered only when the result is not empty.
+
+Select All with a sender shows the menu again after 0.2 s, as in the system's text view, unless the selection changes, the menu is hidden from code, or the view stops being first responder before that. It points at the visible part of the selection and nothing scrolls. `selectAll()` and `selectedRange` show no menu.
+
+That menu and the one from `showEditMenu()` are ours. When a tap has just closed one, the interaction asks for its own, and `editMenuForTextRange:suggestedActions:` answers with an empty menu, which is not shown. Without this, the tap replaced one menu with another. The answer is the normal one if the finger moved or the selection is not what it was at touch down: holding another word selects it first, and closes our menu only when the finger lifts.
 
 Differences between versions:
 
@@ -399,6 +406,7 @@ Sources: `UITextInteraction.h`, `UITextInput.h`, `UITextSelectionDisplayInteract
 - **Swift:** every row of the examples table; `copyText(in:)` off the main thread; modifier order; a custom node that uses `IR.Builder.copyText`.
 - **`ATRTextSelectionView`,** called directly through `UITextInput`: positions across soft breaks, bidirectional text, clusters, gaps, and hidden text; every tokenizer unit in both directions; start and end rects for ranges on newlines and outside the visible region; widening in the setter; editing methods that change nothing; `canPerformAction:`.
 - **View:** no selection view and no first responder by default; hit testing of plain and interactive text; layer order after tiles scroll in; drawing not invalidated by selecting; each row of the change table; one delegate call per change; every operation from code; the view is released with a selection.
+- **Edit menu:** Select All by the user brings it back once, from code or after a change does not; a tap that closes it opens no other.
 - **Edge scrolling:** speed, limits, waiting for the finger and the system, holding either handle at an edge in the order of the system's calls: the other end stays, a stale point is corrected, and the lift sets the right range. Called through `ATRSelectionAutoscroller` directly.
 - **Performance:** rects near the viewport stay few in a long text.
 - The Demo's Stress page turns selection on and off, selects, and shows the menu at random among its other steps.
@@ -413,6 +421,7 @@ The gesture system cannot be driven from unit tests, and test processes started 
 | The same | Selecting, clearing, copying, showing the menu, and scrolling to the selection from code | Done |
 | The same, frame by frame | Dragging into an overridden node, a transition with a selection, scrolling a long selection with viewport rendering | Done |
 | Simulator, iOS 26.5 and 17.5, frame by frame | Edge scrolling at both edges with small moves of the finger, reversing, and lifting while the text scrolls | Done |
+| Simulator, iOS 26.5 and 17.5, frame by frame | Select All in the menu, closing and opening the menu by tapping, dragging a handle, holding another word; Select All with the text scrolled, by ⌘A, and from code | Done |
 | iPad mini simulator, iOS 26.5 | Long press, menu, Command-A from a hardware keyboard, no keyboard or shortcut bar on screen; edge scrolling at the bottom, frame by frame | Done |
 | Simulator, iOS 26.5 and 17.5 | The Stress page for 45 s | Done: no crash or hang |
 | Device | Haptics, handles near links, dragging a long selection at 120 Hz | Open |

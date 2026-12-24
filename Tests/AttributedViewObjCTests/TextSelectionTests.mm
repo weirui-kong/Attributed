@@ -129,6 +129,25 @@ NSUInteger countOf(NSArray<UITextSelectionRect *> *rects, BOOL (^matches)(UIText
 
 @end
 
+// Counts the menus shown from code. No view is first responder in these tests.
+@interface MenuCountingView : ATRTextSelectionView
+@property (nonatomic) BOOL hasFocus;
+@property (nonatomic) NSUInteger menuCount;
+@end
+
+@implementation MenuCountingView
+
+- (BOOL)isFirstResponder {
+    return _hasFocus;
+}
+
+- (BOOL)showEditMenu {
+    ++_menuCount;
+    return YES;
+}
+
+@end
+
 @interface TextSelectionTests : XCTestCase
 @end
 
@@ -619,6 +638,130 @@ NSUInteger countOf(NSArray<UITextSelectionRect *> *rects, BOOL (^matches)(UIText
     view.selectedRange = NSMakeRange(0, 1);
     AssertRange(view.selectedRange, 0, 3);
     XCTAssertFalse([view.selectionView canPerformAction:@selector(copy:) withSender:nil]);
+}
+
+#pragma mark - Edit menu
+
+- (MenuCountingView *)makeMenuCountingView {
+    MenuCountingView *input = [[MenuCountingView alloc] initWithFrame:CGRectMake(0, 0, 320, 100)];
+    input.layout = makeView(makeDocument(@"Some words")).textLayout;
+    input.hasFocus = YES;
+    input.selectedRange = NSMakeRange(0, 4);
+    return input;
+}
+
+- (void)waitForTheMenu {
+    XCTestExpectation *expectation = [self expectationWithDescription:@"The menu had time to appear"];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC * 4 / 10), dispatch_get_main_queue(), ^{
+        [expectation fulfill];
+    });
+    [self waitForExpectations:@[ expectation ] timeout:5];
+}
+
+- (void)testSelectAllByTheUserShowsTheMenuAgain {
+    MenuCountingView *input = [self makeMenuCountingView];
+    [input selectAll:[[UIKeyCommand alloc] init]];
+    AssertRange(input.selectedRange, 0, 10);
+    // Not while the last menu is still closing.
+    XCTAssertEqual(input.menuCount, 0);
+    [self waitForTheMenu];
+    XCTAssertEqual(input.menuCount, 1);
+
+    [input selectAll:[[UIKeyCommand alloc] init]];
+    [self waitForTheMenu];
+    XCTAssertEqual(input.menuCount, 1);
+}
+
+- (void)testSelectAllFromCodeShowsNoMenu {
+    MenuCountingView *input = [self makeMenuCountingView];
+    [input selectAll:nil];
+    AssertRange(input.selectedRange, 0, 10);
+    [self waitForTheMenu];
+    XCTAssertEqual(input.menuCount, 0);
+}
+
+- (void)testTheMenuDoesNotComeBackAfterAChange {
+    NSArray<void (^)(MenuCountingView *)> *changes = @[
+        ^(MenuCountingView *input) { input.selectedRange = NSMakeRange(5, 5); },
+        ^(MenuCountingView *input) { input.selectedRange = kNoRange; },
+        ^(MenuCountingView *input) { input.selectedTextRange = range(input, 5, 5); },
+        ^(MenuCountingView *input) { [input hideEditMenu]; },
+        ^(MenuCountingView *input) { input.suspended = YES; },
+        ^(MenuCountingView *input) { [input removeSelectionAndLayout]; },
+        ^(MenuCountingView *input) { input.hasFocus = NO; },
+    ];
+    NSMutableArray<MenuCountingView *> *inputs = [NSMutableArray array];
+
+    for (void (^change)(MenuCountingView *) in changes) {
+        MenuCountingView *input = [self makeMenuCountingView];
+        [input selectAll:[[UIKeyCommand alloc] init]];
+        change(input);
+        [inputs addObject:input];
+    }
+
+    [self waitForTheMenu];
+    [inputs enumerateObjectsUsingBlock:^(MenuCountingView *input, NSUInteger index, BOOL *stop) {
+        XCTAssertEqual(input.menuCount, 0, @"change %lu", static_cast<unsigned long>(index));
+    }];
+}
+
+- (void)testATapThatClosesTheMenuDoesNotOpenAnother {
+    ATRTextDisplayView *view = makeView(makeDocument(kLongText));
+    ATRTextSelectionView *input = view.selectionView;
+    view.selectedRange = NSMakeRange(4, 5);
+
+    if (@available(iOS 16.0, *)) {
+        auto touch = [&] {
+            [input hitTest:CGPointMake(10, 10) withEvent:[[TouchEvent alloc] init]];
+        };
+        auto close = [&] {
+            auto delegate = static_cast<id<UIEditMenuInteractionDelegate>>(input);
+            UIEditMenuInteraction *interaction = [[UIEditMenuInteraction alloc] initWithDelegate:delegate];
+            [delegate editMenuInteraction:interaction
+                willDismissMenuForConfiguration:[UIEditMenuConfiguration configurationWithIdentifier:nil
+                                                                                         sourcePoint:CGPointZero]
+                                       animator:(id<UIEditMenuInteractionAnimating>)[[NSObject alloc] init]];
+        };
+        // What the interaction shows when it asks: nil is the system's menu.
+        auto menu = [&] {
+            return [input editMenuForTextRange:range(input, 4, 5) suggestedActions:@[]];
+        };
+
+        touch();
+        XCTAssertNil(menu());
+
+        touch();
+        close();
+        UIMenu *empty = menu();
+        XCTAssertNotNil(empty);
+        XCTAssertEqual(empty.children.count, 0);
+        XCTAssertNil(menu());
+
+        touch();
+        close();
+        touch();
+        XCTAssertNil(menu());
+
+        touch();
+        close();
+        view.selectedRange = NSMakeRange(10, 5);
+        XCTAssertNil(menu());
+
+        // Holding another word: the menu closes only when the finger lifts.
+        touch();
+        input.selectedTextRange = range(input, 4, 5);
+        close();
+        XCTAssertNil(menu());
+
+        // A handle dragged away and back.
+        touch();
+        close();
+        ATRSelectionAutoscroller *autoscroller = [[ATRSelectionAutoscroller alloc] initWithView:input
+                                                                                    recognizers:@[]];
+        [static_cast<id<ATRSelectionAutoscrollerDelegate>>(input) autoscroller:autoscroller
+                                                           dragDidMoveToPoint:CGPointMake(60, 10)];
+        XCTAssertNil(menu());
+    }
 }
 
 #pragma mark - Transitions
