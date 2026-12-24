@@ -61,6 +61,11 @@ std::string postScriptName(CTFontRef font) {
     return [(__bridge NSString *)name.get() UTF8String];
 }
 
+double weightTraitOf(CTFontRef font) {
+    auto traits = atr::CFRef<CFDictionaryRef>::adopt(CTFontCopyTraits(font));
+    return [((__bridge NSDictionary *)traits.get())[(__bridge id)kCTFontWeightTrait] doubleValue];
+}
+
 } // namespace
 
 @interface FontVariationTests : XCTestCase
@@ -121,9 +126,43 @@ std::string postScriptName(CTFontRef font) {
 
 - (void)testFallbackFollowsWeight {
     auto base = systemFont(17, {{atr::axis::weight, 590}});
-    auto fallback = fallbackFor(base.get(), u"压缩");
+    // Variable on every system, unlike the Chinese fallback.
+    auto fallback = fallbackFor(base.get(), u"مرحبا");
     auto followed = atr::followVariations(base.get(), systemBase(17).get(), fallback.get(), true);
     XCTAssertEqual(atr::variationValue(followed.get(), atr::axis::weight), 590);
+}
+
+// Korean has no variable font on any system.
+- (void)testAFallbackMadeOfSeparateFacesUsesTheOneOfTheBaseWeight {
+    const std::pair<double, double> weights[] = {{274.315, -0.4}, {400, 0}, {510, 0.23}, {590, 0.3}, {700, 0.4}};
+
+    for (const auto &[weight, trait] : weights) {
+        atr::FontTable fonts;
+        fonts.defaultFont = systemFont(17);
+        fonts.fonts.push_back(systemFont(17, {{atr::axis::weight, weight}}));
+        atr::TextStyle style;
+        style.font = 0;
+        auto layout = layoutText(u"한글", style, fonts);
+        CTFontRef font = runFont(layout->lines.at(0).runs.at(0));
+        XCTAssertFalse(atr::axisRange(font, atr::axis::weight).has_value());
+        XCTAssertEqualWithAccuracy(weightTraitOf(font), trait, 0.01, @"%f", weight);
+        XCTAssertEqual(CTFontGetSize(font), 17);
+    }
+}
+
+- (void)testFaceOfWeightFindsPublicFamiliesByName {
+    auto string = atr::CFRef<CFStringRef>::retain(CFSTR("한글"));
+    auto regular = atr::CFRef<CTFontRef>::adopt(CTFontCreateWithName(CFSTR("AppleSDGothicNeo-Regular"), 17, nullptr));
+    auto bold = atr::faceOfWeight(regular.get(), 700, string.get(), CFRangeMake(0, 2));
+    XCTAssertEqual(postScriptName(bold.get()), "AppleSDGothicNeo-Bold");
+    XCTAssertEqual(CTFontGetSize(bold.get()), 17);
+}
+
+- (void)testFaceOfWeightKeepsAFamilyWithOneFace {
+    auto string = atr::CFRef<CFStringRef>::retain(CFSTR("\U0001F600"));
+    auto emoji = fallbackFor(systemFont(17).get(), u"\U0001F600");
+    auto bold = atr::faceOfWeight(emoji.get(), 700, string.get(), CFRangeMake(0, 2));
+    XCTAssertEqual(postScriptName(bold.get()), postScriptName(emoji.get()));
 }
 
 - (void)testFallbackFollowsWidthThroughThePrivateAxis {
@@ -174,7 +213,13 @@ std::string postScriptName(CTFontRef font) {
 
         if (postScriptName(font).find("PingFang") != std::string::npos) {
             sawFallback = true;
-            XCTAssertEqual(atr::variationValue(font, atr::axis::weight), 590);
+
+            // On iOS 17 PingFang comes as separate faces.
+            if (atr::axisRange(font, atr::axis::weight)) {
+                XCTAssertEqual(atr::variationValue(font, atr::axis::weight), 590);
+            } else {
+                XCTAssertEqualWithAccuracy(weightTraitOf(font), 0.3, 0.01);
+            }
         }
     }
 

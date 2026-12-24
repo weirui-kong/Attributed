@@ -78,6 +78,54 @@ Variations variationsOf(CTFontRef font) {
     return result;
 }
 
+// The weight trait the system gives a `wght` value, interpolated between the
+// named weights. Asking a varied font does not work: iOS reports 0 for it.
+double weightTrait(double weight) {
+    constexpr std::pair<double, double> kNamedWeights[] = {
+        {30.925, -0.8}, {110.725, -0.6}, {274.315, -0.4}, {400, 0}, {510, 0.23},
+        {590, 0.3}, {700, 0.4}, {860, 0.56}, {1000, 0.62},
+    };
+    auto previous = kNamedWeights[0];
+
+    for (auto next : kNamedWeights) {
+        if (weight <= next.first) {
+            double span = next.first - previous.first;
+            double t = span > 0 ? (weight - previous.first) / span : 0;
+            return previous.second + (next.second - previous.second) * t;
+        }
+
+        previous = next;
+    }
+
+    return previous.second;
+}
+
+CFRef<CTFontRef> createFontWithWeightTrait(CTFontDescriptorRef base, double size, double trait) {
+    auto value = number(trait);
+    const void *traitKeys[] = {kCTFontWeightTrait};
+    const void *traitValues[] = {value.get()};
+    auto traits = CFRef<CFDictionaryRef>::adopt(CFDictionaryCreate(
+        nullptr,
+        traitKeys,
+        traitValues,
+        1,
+        &kCFTypeDictionaryKeyCallBacks,
+        &kCFTypeDictionaryValueCallBacks
+    ));
+    const void *keys[] = {kCTFontTraitsAttribute};
+    const void *values[] = {traits.get()};
+    auto attributes = CFRef<CFDictionaryRef>::adopt(CFDictionaryCreate(
+        nullptr,
+        keys,
+        values,
+        1,
+        &kCFTypeDictionaryKeyCallBacks,
+        &kCFTypeDictionaryValueCallBacks
+    ));
+    auto descriptor = CFRef<CTFontDescriptorRef>::adopt(CTFontDescriptorCreateCopyWithAttributes(base, attributes.get()));
+    return CFRef<CTFontRef>::adopt(CTFontCreateWithFontDescriptor(descriptor.get(), size, nullptr));
+}
+
 // The value of `fallback`'s private width axis whose advance ratio is
 // `ratio`, interpolated between the axis minimum, default, and maximum.
 double privateWidthValue(CTFontRef fallback, const AxisRange &range, double ratio) {
@@ -216,6 +264,50 @@ std::optional<AxisRange> axisRange(CTFontRef font, uint32_t tag) {
     }
 
     return std::nullopt;
+}
+
+CFRef<CTFontRef> faceOfWeight(CTFontRef fallback, double weight, CFStringRef string, CFRange range) {
+    double size = CTFontGetSize(fallback);
+    double trait = weightTrait(weight);
+    auto family = CFRef<CFStringRef>::adopt(CTFontCopyFamilyName(fallback));
+
+    // The face CoreText picks for the string with `descriptor` at the weight,
+    // if it is one of the same family.
+    auto face = [&](CTFontDescriptorRef descriptor) -> CFRef<CTFontRef> {
+        auto weighted = createFontWithWeightTrait(descriptor, size, trait);
+        auto candidate = CFRef<CTFontRef>::adopt(CTFontCreateForString(weighted.get(), string, range));
+        auto candidateFamily = CFRef<CFStringRef>::adopt(CTFontCopyFamilyName(candidate.get()));
+        return CFEqual(family.get(), candidateFamily.get()) ? candidate : CFRef<CTFontRef>();
+    };
+
+    auto system = CFRef<CTFontRef>::adopt(CTFontCreateUIFontForLanguage(kCTFontUIFontSystem, size, nullptr));
+    auto systemDescriptor = CFRef<CTFontDescriptorRef>::adopt(CTFontCopyFontDescriptor(system.get()));
+
+    if (auto result = face(systemDescriptor.get())) {
+        return result;
+    }
+
+    // The system font falls back to private families. A given font falls back
+    // to public ones, which can be looked up by name; private ones cannot.
+    if (!CFStringHasPrefix(family.get(), CFSTR("."))) {
+        const void *keys[] = {kCTFontFamilyNameAttribute};
+        const void *values[] = {family.get()};
+        auto attributes = CFRef<CFDictionaryRef>::adopt(CFDictionaryCreate(
+            nullptr,
+            keys,
+            values,
+            1,
+            &kCFTypeDictionaryKeyCallBacks,
+            &kCFTypeDictionaryValueCallBacks
+        ));
+        auto descriptor = CFRef<CTFontDescriptorRef>::adopt(CTFontDescriptorCreateWithAttributes(attributes.get()));
+
+        if (auto result = face(descriptor.get())) {
+            return result;
+        }
+    }
+
+    return CFRef<CTFontRef>::retain(fallback);
 }
 
 CFRef<CTFontRef> followVariations(

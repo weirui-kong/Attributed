@@ -32,6 +32,7 @@ Measured on macOS 27 and the iOS 26.5 Simulator.
 - Text-style scaling is a per-style curve, not a ratio: subheadline 10 pt scales to 8 / 10 / 13 / 29 pt at XS / L / XXXL / AX5, while the style's own size goes 12 / 15 / 21 / 49.
 - **The Chinese fallback (`.PingFangUITextSC`) is variable**, with a public `wght` (100–501–900) and private `WDTH` (1–500–1000) and `HGHT`. `WDTH` scales advances from about 0.80 to 1.20.
 - **On iOS a `wght` variation does not reach the fallback font**: SF at 590 falls back to PingFang at 400. On macOS it does. A width variation reaches it on neither. Japanese kana fall back to `.CJKSymbolsFallbackSC` (`wght` only); Korean to Apple SD Gothic Neo (no axes).
+- **On iOS 17.5 the Chinese fallback (`.PingFangSC`) has no axes.** It comes as separate faces from Ultralight to Semibold, all with the same advances, and kana fall back to it too. CoreText picks the face from the base's weight trait, as `UIFont.systemFont(ofSize:weight:)` sets it. A `wght` variation does not count: the fallback stays regular, on every system, for Korean as well. The system's own condensed font does not narrow Chinese there either.
 
 ## Core API
 
@@ -134,7 +135,9 @@ ATRAttributedText {
 `FallbackFontCache` derives each fallback from the realized font:
 
 - **Weight:** a fallback with a `wght` axis gets the base's weight (CoreText clamps it). This fixes iOS, where Chinese stays regular otherwise.
+- **Weight without an axis:** for a family of separate faces, such as Korean everywhere and Chinese on iOS 17, `atr::faceOfWeight` asks CoreText again with a system font whose weight trait matches the base's `wght` value, and takes the face if it is of the same family. Public families, which a given font falls back to, are looked up by name. The weight moves in steps, also during a style animation, and Chinese on iOS 17 gets no heavier than Semibold.
 - **Width:** a fallback with a registered `wdth` axis gets the same value. A fallback with only the private `WDTH` axis (PingFang UI) gets the value whose advance ratio matches the base's. Both ratios are measured, not tabulated: the base's ratio is the advance of a Latin reference string at the requested width over the advance at 100, and PingFang's ratio is measured at its axis minimum, default, and maximum once per font. When PingFang reaches its own limit (about 0.80), Chinese stops narrowing while Latin goes on.
+- **On iOS 17 Chinese keeps its width**: its font has no width axis. Stretching the glyphs instead would thin their vertical strokes, so the engine does not.
 - `Font.matchesFallbackWidth(false)` turns the width rule off for one font. On by default.
 - Risk: `WDTH` is private and undocumented. If a future system drops it, the width rule finds no axis and does nothing.
 

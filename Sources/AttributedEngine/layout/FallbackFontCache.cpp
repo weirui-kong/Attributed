@@ -29,6 +29,10 @@ CTFontRef FallbackFontCache::fallback(
         }
     }
 
+    if (auto weight = variationValue(base, axis::weight); weight && !axisRange(created.get(), axis::weight)) {
+        created = faceOfWeight(created.get(), *weight, string, range);
+    }
+
     auto adapted = followVariations(base, baseDescriptor, created.get(), matchesWidth);
     std::lock_guard<std::mutex> lock(mutex_);
 

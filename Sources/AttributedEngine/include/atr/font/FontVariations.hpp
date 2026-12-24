@@ -63,6 +63,18 @@ struct AxisRange {
 
 std::optional<AxisRange> axisRange(CTFontRef _Nonnull font, uint32_t tag);
 
+// The face nearest `weight` in the family of `fallback`, which CoreText picked
+// for the start of `range` in `string`. For families that come as separate
+// faces and have no weight axis: Korean, and Chinese and Japanese before
+// PingFang UI (iOS 17). CoreText picks the regular face for a font whose weight
+// is set as a variation. Returns `fallback` itself when no face is found.
+CFRef<CTFontRef> faceOfWeight(
+    CTFontRef _Nonnull fallback,
+    double weight,
+    CFStringRef _Nonnull string,
+    CFRange range
+);
+
 // `fallback` adjusted to follow `base`'s weight and, when `matchesWidth`,
 // its width. `baseDescriptor` is what `base` was made from (see varyFont).
 // Returns `fallback` itself when nothing applies.

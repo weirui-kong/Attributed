@@ -97,6 +97,7 @@ Design: [typography.md](typography.md).
 - [x] Engine: font specs in the IR, per-axis inheritance, tracking.
 - [x] Facade: font tables per environment, quantized; text-style sizes and Bold Text weights.
 - [x] Fallback fonts follow weight and width (PingFang `WDTH` by measured ratio).
+- [x] Fallback families without a weight axis (Korean; Chinese on iOS 17) follow weight by face.
 - [x] Swift `Font`, `FontWeight`, `FontWidth`, `FontAxis`, `TextEnvironment`, and the modifiers, including document-level ones.
 - [x] `TextView` follows Dynamic Type and Bold Text; prepared text matches on the environment.
 - [x] Baselines on `TextLayout` and for Auto Layout on `TextView`.

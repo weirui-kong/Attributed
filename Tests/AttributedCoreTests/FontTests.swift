@@ -123,8 +123,19 @@ final class FontTests: XCTestCase {
         let natural = chinese(.system(size: 17))
         let narrow = chinese(.system(size: 17, width: .condensed))
         let optedOut = chinese(.system(size: 17, width: .condensed).matchesFallbackWidth(false))
-        XCTAssertLessThan(narrow, natural * 0.95)
         XCTAssertEqual(optedOut, natural, accuracy: 0.01)
+
+        // On iOS 17 the Chinese font has no width axis and keeps its width.
+        let system = CTFontCreateUIFontForLanguage(.system, 17, nil)!
+        let fallback = CTFontCreateForString(system, "压" as CFString, CFRange(location: 0, length: 1))
+        let axes = CTFontCopyVariationAxes(fallback) as? [[CFString: Any]] ?? []
+        let hasWidth = axes.contains { $0[kCTFontVariationAxisIdentifierKey] as? Int == 0x5744_5448 }
+
+        if hasWidth {
+            XCTAssertLessThan(narrow, natural * 0.95)
+        } else {
+            XCTAssertEqual(narrow, natural, accuracy: 0.01)
+        }
     }
 
     func testBaselines() {

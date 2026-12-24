@@ -29,8 +29,8 @@ namespace atr {
 // Thread-safe.
 //
 // A fallback follows the base font's variations: it gets the base's weight
-// when it has a `wght` axis (iOS drops it otherwise), and, when
-// `matchesWidth`, the base's width: the same `wdth` value, or for a font with
+// when it has a `wght` axis (iOS drops it otherwise), else the face of its
+// family nearest that weight, and, when `matchesWidth`, the base's width: the same `wdth` value, or for a font with
 // only the private `WDTH` axis (PingFang UI) the value whose advance ratio
 // matches the base's.
 class FallbackFontCache {
